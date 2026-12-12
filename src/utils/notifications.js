@@ -29,8 +29,8 @@ export const sendLocalNotification = async (title, body, tag) => {
 
   const options = {
     body,
-    icon: '/icons/icon-192.png',
-    badge: '/icons/icon-192.png',
+    icon: './icons/icon-192.png',
+    badge: './icons/icon-192.png',
     tag: tag || `task-${Date.now()}`,
     renotify: true,
     vibrate: [200, 100, 200],
