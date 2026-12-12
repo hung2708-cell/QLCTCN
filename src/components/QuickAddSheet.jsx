@@ -1,6 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { X, Delete, Trash2, Check, Mic, MicOff, ArrowRightLeft } from 'lucide-react';
-import { CATEGORIES, getWalletList } from '../constants/categories';
+import {
+  X,
+  Delete,
+  Trash2,
+  Check,
+  Mic,
+  MicOff,
+  ArrowRightLeft,
+  Plus,
+} from 'lucide-react';
+import { getCategoriesForType, getWalletList } from '../constants/categories';
 import { formatNumberDots, toLocalDateTimeInput } from '../utils/format';
 import {
   isSpeechRecognitionSupported,
@@ -10,13 +19,16 @@ import {
 export default function QuickAddSheet({
   isOpen,
   initialTransaction,
-  wallets: profileWallets,
+  wallets: firestoreWallets,
+  customCategories = [],
   autoStartVoice = false,
+  onOpenAddWallet,
+  onOpenAddCategory,
   onClose,
   onSave,
   onDelete,
 }) {
-  const walletList = getWalletList(profileWallets);
+  const walletList = getWalletList(firestoreWallets);
 
   const [type, setType] = useState('expense'); // 'expense' | 'income' | 'transfer'
   const [rawAmount, setRawAmount] = useState('');
@@ -125,10 +137,13 @@ export default function QuickAddSheet({
 
   const handleTypeChange = (nextType) => {
     setType(nextType);
-    if (nextType === 'income' && category !== 'work') {
-      setCategory('income');
-    } else if (nextType === 'expense' && category === 'income') {
-      setCategory('food');
+    if (nextType === 'income') {
+      setCategory('salary');
+    } else if (nextType === 'expense') {
+      const incomeIds = ['salary', 'bonus', 'debt_return', 'interest', 'other_income', 'income'];
+      if (incomeIds.includes(category)) {
+        setCategory('food');
+      }
     } else if (nextType === 'transfer' && wallet === toWallet && walletList.length > 1) {
       const other = walletList.find((w) => w.id !== wallet);
       if (other) setToWallet(other.id);
@@ -330,11 +345,22 @@ export default function QuickAddSheet({
                         : 'bg-white dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
                     }`}
                   >
-                    <Icon className="w-4 h-4 shrink-0" />
+                    <Icon className="w-4 h-4 shrink-0" style={{ color: w.color }} />
                     <span>{w.label}</span>
                   </button>
                 );
               })}
+
+              {onOpenAddWallet && (
+                <button
+                  type="button"
+                  onClick={onOpenAddWallet}
+                  className="shrink-0 flex items-center gap-1 py-2.5 px-3 rounded-xl text-xs font-bold border border-dashed border-accent-400 text-accent-600 dark:text-accent-400 hover:bg-accent-50 dark:hover:bg-accent-950/40"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Thêm ví mới</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -372,10 +398,10 @@ export default function QuickAddSheet({
           ) : (
             <div>
               <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2">
-                Danh mục
+                Danh mục ({type === 'income' ? 'Thu nhập' : 'Chi tiêu'})
               </p>
               <div className="grid grid-cols-4 gap-2">
-                {CATEGORIES.map((cat) => {
+                {getCategoriesForType(type, customCategories).map((cat) => {
                   const Icon = cat.icon;
                   const active = category === cat.id;
                   return (
@@ -390,7 +416,7 @@ export default function QuickAddSheet({
                       }`}
                     >
                       <div
-                        className={`w-8 h-8 rounded-xl flex items-center justify-center ${cat.bgClass}`}
+                        className={`w-9 h-9 rounded-full flex items-center justify-center ${cat.bgClass}`}
                       >
                         <Icon className="w-4 h-4" />
                       </div>
@@ -400,6 +426,21 @@ export default function QuickAddSheet({
                     </button>
                   );
                 })}
+
+                {onOpenAddCategory && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenAddCategory(type)}
+                    className="flex flex-col items-center justify-center gap-1.5 p-2 rounded-2xl border border-dashed border-accent-400 bg-accent-50/30 dark:bg-accent-950/20 text-accent-600 dark:text-accent-400 hover:bg-accent-50 dark:hover:bg-accent-950/40 transition-all"
+                  >
+                    <div className="w-9 h-9 rounded-full bg-accent-100 dark:bg-accent-900/50 flex items-center justify-center">
+                      <Plus className="w-4 h-4" />
+                    </div>
+                    <span className="text-[11px] font-bold text-center leading-tight">
+                      Tạo danh mục
+                    </span>
+                  </button>
+                )}
               </div>
             </div>
           )}

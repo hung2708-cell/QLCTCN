@@ -13,6 +13,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { db } from '../firebase';
+import { DEFAULT_WALLETS } from '../constants/categories';
 
 const DEFAULT_PROFILE = {
   displayName: '',
@@ -37,6 +38,8 @@ export function useFirestoreData(user, onProfileLoaded) {
   const [profile, setProfile] = useState(DEFAULT_PROFILE);
   const [transactions, setTransactions] = useState([]);
   const [tasks, setTasks] = useState([]);
+  const [wallets, setWallets] = useState(DEFAULT_WALLETS);
+  const [customCategories, setCustomCategories] = useState([]);
   const [loadingData, setLoadingData] = useState(true);
   const [isOnline, setIsOnline] = useState(() => navigator.onLine);
   const [syncState, setSyncState] = useState('synced'); // 'synced' | 'pending' | 'offline'
@@ -57,6 +60,8 @@ export function useFirestoreData(user, onProfileLoaded) {
       setProfile(DEFAULT_PROFILE);
       setTransactions([]);
       setTasks([]);
+      setWallets(DEFAULT_WALLETS);
+      setCustomCategories([]);
       setLoadingData(false);
       return;
     }
@@ -139,10 +144,49 @@ export function useFirestoreData(user, onProfileLoaded) {
       () => {}
     );
 
+    // users/{uid}/wallets
+    const walletsQuery = query(
+      collection(db, 'users', uid, 'wallets'),
+      orderBy('order', 'asc')
+    );
+    const unsubWallets = onSnapshot(
+      walletsQuery,
+      { includeMetadataChanges: true },
+      (snap) => {
+        if (snap.empty) {
+          // Seed 5 default wallets into users/{uid}/wallets
+          const batch = writeBatch(db);
+          DEFAULT_WALLETS.forEach((w) => {
+            batch.set(doc(db, 'users', uid, 'wallets', w.id), w, { merge: true });
+          });
+          batch.commit().catch(() => {});
+          setWallets(DEFAULT_WALLETS);
+        } else {
+          const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          setWallets(list);
+        }
+      },
+      () => {}
+    );
+
+    // users/{uid}/categories
+    const categoriesQuery = query(collection(db, 'users', uid, 'categories'));
+    const unsubCategories = onSnapshot(
+      categoriesQuery,
+      { includeMetadataChanges: true },
+      (snap) => {
+        const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        setCustomCategories(list);
+      },
+      () => {}
+    );
+
     return () => {
       unsubProfile();
       unsubTx();
       unsubTasks();
+      unsubWallets();
+      unsubCategories();
     };
   }, [user?.uid]);
 
@@ -270,6 +314,61 @@ export function useFirestoreData(user, onProfileLoaded) {
     }
   }, [user?.uid]);
 
+  const saveWallet = useCallback(
+    async (walletData) => {
+      if (!user?.uid) return;
+      const uid = user.uid;
+      const id = walletData.id || `wallet_${Date.now()}`;
+      const payload = {
+        id,
+        label: walletData.label?.trim() || 'Ví mới',
+        iconName: walletData.iconName || 'Wallet',
+        colorId: walletData.colorId || 'blue',
+        initialBalance: Number(walletData.initialBalance) || 0,
+        includeInTotal: walletData.includeInTotal !== false,
+        order: walletData.order ?? Date.now(),
+      };
+      await setDoc(doc(db, 'users', uid, 'wallets', id), payload, { merge: true });
+      return payload;
+    },
+    [user?.uid]
+  );
+
+  const deleteWallet = useCallback(
+    async (id) => {
+      if (!user?.uid || !id) return;
+      await deleteDoc(doc(db, 'users', user.uid, 'wallets', id));
+    },
+    [user?.uid]
+  );
+
+  const saveCustomCategory = useCallback(
+    async (catData) => {
+      if (!user?.uid) return;
+      const uid = user.uid;
+      const id = catData.id || `cat_${Date.now()}`;
+      const payload = {
+        id,
+        label: catData.label?.trim() || 'Danh mục mới',
+        type: catData.type === 'income' ? 'income' : 'expense',
+        iconName: catData.iconName || 'MoreHorizontal',
+        colorId: catData.colorId || 'blue',
+        custom: true,
+      };
+      await setDoc(doc(db, 'users', uid, 'categories', id), payload, { merge: true });
+      return payload;
+    },
+    [user?.uid]
+  );
+
+  const deleteCustomCategory = useCallback(
+    async (id) => {
+      if (!user?.uid || !id) return;
+      await deleteDoc(doc(db, 'users', user.uid, 'categories', id));
+    },
+    [user?.uid]
+  );
+
   const restoreBackupData = useCallback(
     async (backup) => {
       if (!user?.uid || !backup) throw new Error('Dữ liệu sao lưu không hợp lệ.');
@@ -319,6 +418,8 @@ export function useFirestoreData(user, onProfileLoaded) {
     profile,
     transactions,
     tasks,
+    wallets,
+    customCategories,
     loadingData,
     isOnline,
     syncState,
@@ -332,6 +433,10 @@ export function useFirestoreData(user, onProfileLoaded) {
     deleteTask,
     restoreTask,
     clearAllUserData,
+    saveWallet,
+    deleteWallet,
+    saveCustomCategory,
+    deleteCustomCategory,
     restoreBackupData,
   };
 }

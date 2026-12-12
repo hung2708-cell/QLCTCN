@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Fingerprint, Delete, ShieldCheck, LogOut } from 'lucide-react';
+import { Fingerprint, Delete, LogOut } from 'lucide-react';
+import AppLogo from './AppLogo';
 import {
   hashPin,
   verifyBiometricCredential,
@@ -74,9 +75,7 @@ export default function LockScreen({ user, pinHash, onUnlock, onLogout }) {
     <div className="fixed inset-0 z-50 h-[100dvh] w-full bg-slate-950 text-white flex flex-col justify-between px-6 py-8 safe-top safe-bottom select-none">
       {/* Top Info */}
       <div className="flex flex-col items-center text-center mt-4">
-        <div className="w-16 h-16 rounded-3xl bg-accent-600/20 border border-accent-500/40 flex items-center justify-center text-accent-400 mb-4">
-          <ShieldCheck className="w-8 h-8" />
-        </div>
+        <AppLogo className="w-16 h-16 drop-shadow-lg mb-4" />
         <h2 className="text-xl font-bold tracking-tight">Ứng dụng đang khóa</h2>
         <p className="text-xs text-slate-400 mt-1">
           {user?.displayName || user?.email}

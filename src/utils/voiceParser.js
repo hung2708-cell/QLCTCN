@@ -3,12 +3,28 @@
 
 const CATEGORY_KEYWORDS = [
   {
-    id: 'income',
-    keywords: ['lương', 'thưởng', 'thu nhập', 'nhận tiền', 'tiền về', 'hoàn tiền', 'bán hàng', 'lãi'],
+    id: 'salary',
+    keywords: ['lương', 'thu nhập'],
+  },
+  {
+    id: 'bonus',
+    keywords: ['thưởng'],
+  },
+  {
+    id: 'debt_return',
+    keywords: ['hoàn tiền', 'thu nợ', 'trả nợ'],
+  },
+  {
+    id: 'interest',
+    keywords: ['lãi tiết kiệm', 'tiền lãi'],
   },
   {
     id: 'transport',
-    keywords: ['xăng', 'đổ xăng', 'gửi xe', 'rửa xe', 'sửa xe', 'bảo dưỡng', 'grab', 'be', 'xanh sm', 'taxi', 'vé xe', 'ô tô', 'xe máy', 'cầu đường'],
+    keywords: ['xăng', 'đổ xăng', 'gửi xe', 'grab', 'be', 'xanh sm', 'taxi', 'vé xe', 'ô tô', 'xe máy', 'cầu đường'],
+  },
+  {
+    id: 'repair',
+    keywords: ['sửa xe', 'bảo dưỡng', 'rửa xe', 'sửa chữa', 'thay nhớt'],
   },
   {
     id: 'food',
@@ -27,8 +43,16 @@ const CATEGORY_KEYWORDS = [
     keywords: ['thể thao', 'gym', 'tập', 'bóng đá', 'cầu lông', 'tennis', 'bơi', 'chạy bộ', 'yoga', 'pickleball'],
   },
   {
+    id: 'health',
+    keywords: ['thuốc', 'khám bệnh', 'bệnh viện', 'y tế', 'sức khỏe', 'nha khoa'],
+  },
+  {
+    id: 'gift',
+    keywords: ['hiếu', 'hỉ', 'đám cưới', 'mừng', 'quà', 'tặng', 'biếu'],
+  },
+  {
     id: 'family',
-    keywords: ['gia đình', 'con', 'học phí', 'sữa', 'bỉm', 'bố mẹ', 'siêu thị', 'đi chợ', 'thuốc', 'khám bệnh', 'biếu'],
+    keywords: ['gia đình', 'con', 'học phí', 'sữa', 'bỉm', 'bố mẹ', 'siêu thị', 'đi chợ'],
   },
   {
     id: 'work',
@@ -94,7 +118,7 @@ export function parseVoiceTransaction(transcript) {
   const isIncome = INCOME_TRIGGERS.some((kw) => lower.includes(kw));
   const type = isIncome ? 'income' : 'expense';
 
-  let category = type === 'income' ? 'income' : 'food';
+  let category = type === 'income' ? 'salary' : 'food';
   for (const group of CATEGORY_KEYWORDS) {
     if (group.keywords.some((kw) => lower.includes(kw))) {
       category = group.id;
@@ -102,8 +126,11 @@ export function parseVoiceTransaction(transcript) {
     }
   }
 
-  if (type === 'income' && category !== 'work') {
-    category = 'income';
+  if (
+    type === 'income' &&
+    !['salary', 'bonus', 'debt_return', 'interest', 'other_income'].includes(category)
+  ) {
+    category = 'salary';
   }
 
   const note = raw ? raw.charAt(0).toUpperCase() + raw.slice(1) : '';

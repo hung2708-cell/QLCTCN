@@ -1,14 +1,37 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
-    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#2563eb"/>
-      <stop offset="100%" stop-color="#1d4ed8"/>
+    <linearGradient id="sqBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#10b981"/>
+      <stop offset="50%" stop-color="#0f766e"/>
+      <stop offset="100%" stop-color="#1e3a8a"/>
+    </linearGradient>
+    <linearGradient id="coinGold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fde047"/>
+      <stop offset="100%" stop-color="#d97706"/>
+    </linearGradient>
+    <linearGradient id="walletLeather" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#c27849"/>
+      <stop offset="100%" stop-color="#854d27"/>
+    </linearGradient>
+    <linearGradient id="badgeGreen" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4ade80"/>
+      <stop offset="100%" stop-color="#16a34a"/>
     </linearGradient>
   </defs>
-  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
-  <rect x="96" y="136" width="320" height="240" rx="36" fill="#ffffff" fill-opacity="0.16" stroke="#ffffff" stroke-width="16"/>
-  <path d="M96 196h320" stroke="#ffffff" stroke-width="16" stroke-linecap="round"/>
-  <rect x="296" y="232" width="120" height="64" rx="20" fill="#ffffff"/>
-  <circle cx="332" cy="264" r="12" fill="#2563eb"/>
-  <path d="M148 276l28 28 56-56" fill="none" stroke="#86efac" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Squircle background -->
+  <rect width="512" height="512" rx="116" fill="url(#sqBg)"/>
+  <!-- Gold coins peeking out -->
+  <circle cx="212" cy="176" r="46" fill="url(#coinGold)" stroke="#fef08a" stroke-width="5"/>
+  <text x="212" y="193" text-anchor="middle" font-family="Arial,sans-serif" font-weight="bold" font-size="48" fill="#92400e">$</text>
+  <circle cx="292" cy="144" r="42" fill="url(#coinGold)" stroke="#fef08a" stroke-width="5"/>
+  <text x="292" y="160" text-anchor="middle" font-family="Arial,sans-serif" font-weight="bold" font-size="44" fill="#92400e">$</text>
+  <!-- Wallet back & body -->
+  <rect x="112" y="188" width="276" height="190" rx="34" fill="#0f4c5c" stroke="#1e293b" stroke-width="4"/>
+  <rect x="112" y="216" width="276" height="136" rx="28" fill="url(#walletLeather)"/>
+  <!-- Wallet clasp -->
+  <rect x="308" y="254" width="92" height="58" rx="20" fill="#9a5b32" stroke="#fcd34d" stroke-width="3"/>
+  <circle cx="338" cy="283" r="11" fill="#fde047"/>
+  <!-- Green checkmark badge -->
+  <circle cx="384" cy="378" r="56" fill="url(#badgeGreen)" stroke="#ffffff" stroke-width="8"/>
+  <path d="M356 378l20 20 38-40" fill="none" stroke="#ffffff" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

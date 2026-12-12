@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Wallet,
   Mail,
   Lock,
   User,
@@ -12,6 +11,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { useAuth, mapAuthError } from '../contexts/AuthContext';
+import AppLogo from './AppLogo';
 
 export default function AuthScreen() {
   const { loginWithEmail, registerWithEmail, loginWithGoogle, resetPassword } = useAuth();
@@ -75,8 +75,8 @@ export default function AuthScreen() {
       <div className="w-full max-w-md mx-auto my-auto">
         {/* Brand Header */}
         <div className="text-center mb-6">
-          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-accent-600 text-white shadow-lg shadow-accent-600/30 mb-3">
-            <Wallet className="w-8 h-8" />
+          <div className="inline-flex items-center justify-center mb-3">
+            <AppLogo className="w-16 h-16 drop-shadow-lg" />
           </div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
             Sổ Chi Tiêu & Nhắc Việc

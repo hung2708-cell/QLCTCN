@@ -14,6 +14,9 @@ import LunarCalendarModal from './components/LunarCalendarModal';
 import WeatherModal from './components/WeatherModal';
 import WeatherIcon from './components/WeatherIcon';
 import UndoToast from './components/UndoToast';
+import AppLogo from './components/AppLogo';
+import WalletModal from './components/WalletModal';
+import CategoryModal from './components/CategoryModal';
 import { formatVND } from './utils/format';
 import { sendLocalNotification } from './utils/notifications';
 import {
@@ -30,6 +33,8 @@ function MainApp() {
     profile,
     transactions,
     tasks,
+    wallets,
+    customCategories,
     syncState,
     updateUserProfile,
     addTransaction,
@@ -41,6 +46,9 @@ function MainApp() {
     deleteTask,
     restoreTask,
     clearAllUserData,
+    saveWallet,
+    deleteWallet,
+    saveCustomCategory,
     restoreBackupData,
   } = useFirestoreData(user, syncFromProfile);
 
@@ -53,6 +61,10 @@ function MainApp() {
   const [weather, setWeather] = useState(() => readWeatherCache());
   const [weatherLoading, setWeatherLoading] = useState(false);
   const [undoItem, setUndoItem] = useState(null);
+  const [walletModalOpen, setWalletModalOpen] = useState(false);
+  const [editingWallet, setEditingWallet] = useState(null);
+  const [categoryModalOpen, setCategoryModalOpen] = useState(false);
+  const [categoryModalType, setCategoryModalType] = useState('expense');
 
   // App Lock State
   const [isLocked, setIsLocked] = useState(false);
@@ -261,9 +273,9 @@ function MainApp() {
       {/* Top Header */}
       <header className="shrink-0 bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border-b border-slate-200/70 dark:border-slate-800 px-4 py-2.5 z-20">
         <div className="max-w-lg mx-auto flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <div className="w-2.5 h-2.5 rounded-full bg-accent-600 shrink-0" />
+          <div className="flex items-center gap-2.5 min-w-0">
+            <AppLogo className="w-8 h-8 shrink-0 drop-shadow-xs" />
+            <div className="min-w-0">
               <h1 className="text-base font-extrabold tracking-tight truncate">
                 {activeTab === 'expenses'
                   ? 'Sổ Chi Tiêu'
@@ -271,15 +283,15 @@ function MainApp() {
                   ? 'Nhắc Việc Cá Nhân'
                   : 'Dữ Liệu & Cài Đặt'}
               </h1>
+              <button
+                type="button"
+                onClick={() => setCalendarOpen(true)}
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400 hover:text-accent-600 dark:hover:text-accent-400 transition-colors"
+              >
+                <CalendarDays className="w-3 h-3 text-red-500 shrink-0" />
+                <span className="truncate">{formatSolarAndLunarShort(new Date())}</span>
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => setCalendarOpen(true)}
-              className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400 hover:text-accent-600 dark:hover:text-accent-400 transition-colors"
-            >
-              <CalendarDays className="w-3 h-3 text-red-500 shrink-0" />
-              <span className="truncate">{formatSolarAndLunarShort(new Date())}</span>
-            </button>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
@@ -382,13 +394,18 @@ function MainApp() {
             <ExpensesTab
               transactions={transactions}
               monthlyBudget={profile?.monthlyBudget}
-              wallets={profile?.wallets}
+              wallets={wallets}
+              customCategories={customCategories}
               onEditTransaction={(tx) => {
                 setEditingTx(tx);
                 setAutoStartVoice(false);
                 setQuickAddOpen(true);
               }}
               onDeleteTransaction={handleDeleteTransactionWithUndo}
+              onOpenWalletModal={(w) => {
+                setEditingWallet(w);
+                setWalletModalOpen(true);
+              }}
               onQuickAdd={() => {
                 setEditingTx(null);
                 setAutoStartVoice(false);
@@ -413,8 +430,13 @@ function MainApp() {
               profile={profile}
               transactions={transactions}
               tasks={tasks}
+              wallets={wallets}
               syncState={syncState}
               onUpdateProfile={updateUserProfile}
+              onOpenWalletModal={(w) => {
+                setEditingWallet(w);
+                setWalletModalOpen(true);
+              }}
               onRestoreBackup={restoreBackupData}
               onClearAllData={clearAllUserData}
               onLogout={logout}
@@ -444,8 +466,17 @@ function MainApp() {
       <QuickAddSheet
         isOpen={quickAddOpen}
         initialTransaction={editingTx}
-        wallets={profile?.wallets}
+        wallets={wallets}
+        customCategories={customCategories}
         autoStartVoice={autoStartVoice}
+        onOpenAddWallet={() => {
+          setEditingWallet(null);
+          setWalletModalOpen(true);
+        }}
+        onOpenAddCategory={(catType) => {
+          setCategoryModalType(catType);
+          setCategoryModalOpen(true);
+        }}
         onClose={() => {
           setQuickAddOpen(false);
           setAutoStartVoice(false);
@@ -459,6 +490,27 @@ function MainApp() {
           }
         }}
         onDelete={handleDeleteTransactionWithUndo}
+      />
+
+      {/* Wallet Create / Edit Modal */}
+      <WalletModal
+        isOpen={walletModalOpen}
+        initialWallet={editingWallet}
+        canDelete={wallets.length > 1}
+        onClose={() => {
+          setWalletModalOpen(false);
+          setEditingWallet(null);
+        }}
+        onSave={saveWallet}
+        onDelete={deleteWallet}
+      />
+
+      {/* Custom Category Create Modal */}
+      <CategoryModal
+        isOpen={categoryModalOpen}
+        defaultType={categoryModalType}
+        onClose={() => setCategoryModalOpen(false)}
+        onSave={saveCustomCategory}
       />
 
       {/* 5-second Undo Toast */}

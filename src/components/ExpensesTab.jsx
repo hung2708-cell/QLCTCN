@@ -10,11 +10,13 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   Trash2,
+  Plus,
+  EyeOff,
 } from 'lucide-react';
 import SwipeToDeleteItem from './SwipeToDeleteItem';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 import {
-  CATEGORIES,
+  getAllCategories,
   getCategoryById,
   getWalletById,
   getWalletList,
@@ -37,16 +39,22 @@ const getPrevMonthKey = (monthKey) => {
 export default function ExpensesTab({
   transactions,
   monthlyBudget,
-  wallets: profileWallets,
+  wallets: firestoreWallets,
+  customCategories = [],
   onEditTransaction,
   onDeleteTransaction,
+  onOpenWalletModal,
   onQuickAdd,
 }) {
   const [selectedMonth, setSelectedMonth] = useState(() => getMonthKey(new Date()));
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
 
-  const walletList = useMemo(() => getWalletList(profileWallets), [profileWallets]);
+  const walletList = useMemo(() => getWalletList(firestoreWallets), [firestoreWallets]);
+  const allCategories = useMemo(
+    () => getAllCategories(customCategories),
+    [customCategories]
+  );
 
   const availableMonths = useMemo(() => {
     const set = new Set([getMonthKey(new Date())]);
@@ -57,29 +65,31 @@ export default function ExpensesTab({
     return Array.from(set).sort((a, b) => b.localeCompare(a));
   }, [transactions]);
 
-  // Individual wallet balances + total net balance
+  // Individual wallet balances (initialBalance + transactions) + total net balance
   const { totalBalance, walletBalances } = useMemo(() => {
     const balances = {};
     walletList.forEach((w) => {
-      balances[w.id] = 0;
+      balances[w.id] = Number(w.initialBalance) || 0;
     });
 
-    let total = 0;
     transactions.forEach((tx) => {
       const amt = Number(tx.amount) || 0;
       const wId = tx.wallet || 'cash';
       if (tx.type === 'income') {
         balances[wId] = (balances[wId] || 0) + amt;
-        total += amt;
       } else if (tx.type === 'transfer') {
         const destId = tx.toWallet || 'bank';
         balances[wId] = (balances[wId] || 0) - amt;
         balances[destId] = (balances[destId] || 0) + amt;
       } else {
         balances[wId] = (balances[wId] || 0) - amt;
-        total -= amt;
       }
     });
+
+    const total = walletList.reduce((sum, w) => {
+      if (w.includeInTotal === false) return sum;
+      return sum + (balances[w.id] || 0);
+    }, 0);
 
     return { totalBalance: total, walletBalances: balances };
   }, [transactions, walletList]);
@@ -145,7 +155,7 @@ export default function ExpensesTab({
 
     return Object.entries(map)
       .map(([catId, value]) => {
-        const cat = getCategoryById(catId);
+        const cat = getCategoryById(catId, customCategories);
         return {
           id: catId,
           name: cat.label,
@@ -154,7 +164,7 @@ export default function ExpensesTab({
         };
       })
       .sort((a, b) => b.value - a.value);
-  }, [monthTransactions]);
+  }, [monthTransactions, customCategories]);
 
   const filteredTransactions = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -166,10 +176,10 @@ export default function ExpensesTab({
       const cat =
         tx.type === 'transfer'
           ? 'chuyển tiền'
-          : getCategoryById(tx.category).label.toLowerCase();
-      const wallet = getWalletById(tx.wallet, profileWallets).label.toLowerCase();
+          : getCategoryById(tx.category, customCategories).label.toLowerCase();
+      const wallet = getWalletById(tx.wallet, firestoreWallets).label.toLowerCase();
       const toWallet = tx.toWallet
-        ? getWalletById(tx.toWallet, profileWallets).label.toLowerCase()
+        ? getWalletById(tx.toWallet, firestoreWallets).label.toLowerCase()
         : '';
       const note = (tx.note || '').toLowerCase();
       return (
@@ -179,7 +189,7 @@ export default function ExpensesTab({
         note.includes(q)
       );
     });
-  }, [monthTransactions, selectedCategory, searchQuery, profileWallets]);
+  }, [monthTransactions, selectedCategory, searchQuery, firestoreWallets, customCategories]);
 
   const searchTotals = useMemo(() => {
     return filteredTransactions.reduce(
@@ -309,13 +319,20 @@ export default function ExpensesTab({
           const Icon = w.icon;
           const bal = walletBalances[w.id] || 0;
           return (
-            <div
+            <button
               key={w.id}
-              className="shrink-0 min-w-[132px] rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 px-3.5 py-2.5 shadow-xs"
+              type="button"
+              onClick={() => onOpenWalletModal?.(w)}
+              className="shrink-0 min-w-[140px] text-left rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 px-3.5 py-2.5 shadow-xs hover:border-accent-300 dark:hover:border-accent-700 transition-colors"
             >
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                <Icon className="w-3.5 h-3.5 text-accent-600 dark:text-accent-400 shrink-0" />
-                <span className="truncate">{w.label}</span>
+              <div className="flex items-center justify-between gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                <span className="flex items-center gap-1.5 min-w-0">
+                  <Icon className="w-3.5 h-3.5 shrink-0" style={{ color: w.color }} />
+                  <span className="truncate">{w.label}</span>
+                </span>
+                {!w.includeInTotal && (
+                  <EyeOff className="w-3 h-3 text-slate-400 shrink-0" title="Ẩn khỏi tổng số dư" />
+                )}
               </div>
               <p
                 className={`text-sm font-extrabold mt-1 truncate ${
@@ -326,9 +343,20 @@ export default function ExpensesTab({
               >
                 {formatVND(bal)}
               </p>
-            </div>
+            </button>
           );
         })}
+
+        {onOpenWalletModal && (
+          <button
+            type="button"
+            onClick={() => onOpenWalletModal(null)}
+            className="shrink-0 h-[62px] px-3.5 rounded-2xl border border-dashed border-accent-400 bg-accent-50/40 dark:bg-accent-950/20 text-accent-600 dark:text-accent-400 text-xs font-bold flex items-center gap-1.5 hover:bg-accent-50 dark:hover:bg-accent-950/40 transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Thêm ví mới</span>
+          </button>
+        )}
       </div>
 
       {/* Expense Breakdown Pie Chart */}
@@ -436,7 +464,7 @@ export default function ExpensesTab({
             <span>Tất cả</span>
           </button>
 
-          {CATEGORIES.map((cat) => (
+          {allCategories.map((cat) => (
             <button
               key={cat.id}
               type="button"
@@ -496,10 +524,10 @@ export default function ExpensesTab({
             {filteredTransactions.map((tx) => {
               const isTransfer = tx.type === 'transfer';
               const isIncome = tx.type === 'income';
-              const cat = getCategoryById(tx.category);
-              const fromWallet = getWalletById(tx.wallet, profileWallets);
+              const cat = getCategoryById(tx.category, customCategories);
+              const fromWallet = getWalletById(tx.wallet, firestoreWallets);
               const destWallet = tx.toWallet
-                ? getWalletById(tx.toWallet, profileWallets)
+                ? getWalletById(tx.toWallet, firestoreWallets)
                 : null;
               const Icon = isTransfer ? ArrowRightLeft : cat.icon;
 
@@ -515,7 +543,7 @@ export default function ExpensesTab({
                       className="flex items-center gap-3 flex-1 min-w-0 text-left active:scale-[0.99] transition-transform"
                     >
                       <div
-                        className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${
+                        className={`w-11 h-11 rounded-full flex items-center justify-center shrink-0 ${
                           isTransfer
                             ? 'bg-sky-100 text-sky-600 dark:bg-sky-950/60 dark:text-sky-400'
                             : cat.bgClass
