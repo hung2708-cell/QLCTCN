@@ -7,7 +7,6 @@ import {
   addDoc,
   updateDoc,
   deleteDoc,
-  getDocs,
   query,
   orderBy,
   writeBatch,
@@ -293,27 +292,6 @@ export function useFirestoreData(user, onProfileLoaded) {
     [user?.uid]
   );
 
-  const clearAllUserData = useCallback(async () => {
-    if (!user?.uid) return;
-    const uid = user.uid;
-    const [txSnap, taskSnap] = await Promise.all([
-      getDocs(collection(db, 'users', uid, 'transactions')),
-      getDocs(collection(db, 'users', uid, 'tasks')),
-    ]);
-
-    const refs = [
-      ...txSnap.docs.map((d) => d.ref),
-      ...taskSnap.docs.map((d) => d.ref),
-    ];
-
-    // Firestore batch limit is 500 operations per batch
-    for (let i = 0; i < refs.length; i += 450) {
-      const batch = writeBatch(db);
-      refs.slice(i, i + 450).forEach((ref) => batch.delete(ref));
-      await batch.commit();
-    }
-  }, [user?.uid]);
-
   const saveWallet = useCallback(
     async (walletData) => {
       if (!user?.uid) return;
@@ -432,7 +410,6 @@ export function useFirestoreData(user, onProfileLoaded) {
     updateTask,
     deleteTask,
     restoreTask,
-    clearAllUserData,
     saveWallet,
     deleteWallet,
     saveCustomCategory,

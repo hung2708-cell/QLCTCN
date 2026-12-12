@@ -46,7 +46,6 @@ function MainApp() {
     updateTask,
     deleteTask,
     restoreTask,
-    clearAllUserData,
     saveWallet,
     deleteWallet,
     saveCustomCategory,
@@ -478,7 +477,6 @@ function MainApp() {
                 setWalletModalOpen(true);
               }}
               onRestoreBackup={restoreBackupData}
-              onClearAllData={clearAllUserData}
               onLogout={logout}
             />
           )}
