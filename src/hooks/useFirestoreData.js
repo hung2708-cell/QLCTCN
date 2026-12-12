@@ -7,6 +7,7 @@ import {
   addDoc,
   updateDoc,
   deleteDoc,
+  getDocs,
   query,
   orderBy,
   writeBatch,
@@ -190,6 +191,19 @@ export function useFirestoreData(user, onProfileLoaded) {
     [user?.uid]
   );
 
+  const restoreTransaction = useCallback(
+    async (tx) => {
+      if (!user?.uid || !tx) return;
+      const { id, ...rest } = tx;
+      if (id) {
+        await setDoc(doc(db, 'users', user.uid, 'transactions', id), rest);
+      } else {
+        await addDoc(collection(db, 'users', user.uid, 'transactions'), rest);
+      }
+    },
+    [user?.uid]
+  );
+
   const addTask = useCallback(
     async (taskData) => {
       if (!user?.uid) return;
@@ -221,6 +235,40 @@ export function useFirestoreData(user, onProfileLoaded) {
     },
     [user?.uid]
   );
+
+  const restoreTask = useCallback(
+    async (task) => {
+      if (!user?.uid || !task) return;
+      const { id, ...rest } = task;
+      if (id) {
+        await setDoc(doc(db, 'users', user.uid, 'tasks', id), rest);
+      } else {
+        await addDoc(collection(db, 'users', user.uid, 'tasks'), rest);
+      }
+    },
+    [user?.uid]
+  );
+
+  const clearAllUserData = useCallback(async () => {
+    if (!user?.uid) return;
+    const uid = user.uid;
+    const [txSnap, taskSnap] = await Promise.all([
+      getDocs(collection(db, 'users', uid, 'transactions')),
+      getDocs(collection(db, 'users', uid, 'tasks')),
+    ]);
+
+    const refs = [
+      ...txSnap.docs.map((d) => d.ref),
+      ...taskSnap.docs.map((d) => d.ref),
+    ];
+
+    // Firestore batch limit is 500 operations per batch
+    for (let i = 0; i < refs.length; i += 450) {
+      const batch = writeBatch(db);
+      refs.slice(i, i + 450).forEach((ref) => batch.delete(ref));
+      await batch.commit();
+    }
+  }, [user?.uid]);
 
   const restoreBackupData = useCallback(
     async (backup) => {
@@ -278,9 +326,12 @@ export function useFirestoreData(user, onProfileLoaded) {
     addTransaction,
     updateTransaction,
     deleteTransaction,
+    restoreTransaction,
     addTask,
     updateTask,
     deleteTask,
+    restoreTask,
+    clearAllUserData,
     restoreBackupData,
   };
 }

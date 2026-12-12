@@ -18,6 +18,8 @@ import {
   MoonStar,
   Clock,
   MapPin,
+  Trash2,
+  AlertTriangle,
 } from 'lucide-react';
 import { ACCENT_THEMES } from '../constants/themes';
 import { getWalletList } from '../constants/categories';
@@ -39,6 +41,7 @@ export default function SettingsTab({
   syncState,
   onUpdateProfile,
   onRestoreBackup,
+  onClearAllData,
   onLogout,
 }) {
   const { mode, setMode, accent, setAccent } = useTheme();
@@ -51,6 +54,11 @@ export default function SettingsTab({
   const [newWalletName, setNewWalletName] = useState('');
   const [editingWalletId, setEditingWalletId] = useState(null);
   const [editingWalletName, setEditingWalletName] = useState('');
+
+  const [clearModalOpen, setClearModalOpen] = useState(false);
+  const [clearConfirmInput, setClearConfirmInput] = useState('');
+  const [clearError, setClearError] = useState('');
+  const [clearing, setClearing] = useState(false);
   const [pinModalOpen, setPinModalOpen] = useState(false);
   const [pinMode, setPinMode] = useState('setup'); // 'setup' | 'change'
   const [newPin, setNewPin] = useState('');
@@ -650,6 +658,29 @@ export default function SettingsTab({
         </div>
       </div>
 
+      {/* Danger Zone: Clear Trial Data */}
+      <div className="rounded-3xl bg-red-50/60 dark:bg-red-950/20 border border-red-200/80 dark:border-red-900/50 p-4 space-y-2.5">
+        <div className="flex items-center gap-2 text-sm font-bold text-red-600 dark:text-red-400">
+          <AlertTriangle className="w-4 h-4" />
+          <span>Dọn dẹp dữ liệu</span>
+        </div>
+        <p className="text-[11px] text-slate-600 dark:text-slate-400">
+          Xóa toàn bộ giao dịch thu/chi và nhắc việc nháp để bắt đầu ghi chép lại từ đầu.
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            setClearConfirmInput('');
+            setClearError('');
+            setClearModalOpen(true);
+          }}
+          className="w-full py-3 rounded-2xl bg-red-600 hover:bg-red-700 active:scale-[0.99] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-md shadow-red-600/20 transition-all"
+        >
+          <Trash2 className="w-4 h-4" />
+          <span>Xóa sạch dữ liệu dùng thử</span>
+        </button>
+      </div>
+
       {/* Logout */}
       <button
         type="button"
@@ -659,6 +690,107 @@ export default function SettingsTab({
         <LogOut className="w-4 h-4" />
         <span>Đăng xuất</span>
       </button>
+
+      {/* Clear All Data Confirmation Modal */}
+      {clearModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs px-4">
+          <div className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-3xl p-5 shadow-2xl border border-red-200 dark:border-red-900/60">
+            <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center gap-2 text-red-600 dark:text-red-400">
+                <AlertTriangle className="w-5 h-5" />
+                <h3 className="text-base font-bold">Xác nhận xóa sạch dữ liệu</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setClearModalOpen(false)}
+                className="p-1.5 rounded-full text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {(() => {
+              const localPin = localStorage.getItem(`qlct_pin_hash_${user?.uid}`);
+              const hasPin = Boolean(profile?.pinHash || localPin);
+              return (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    setClearError('');
+                    if (hasPin) {
+                      const hashed = await hashPin(clearConfirmInput);
+                      if (hashed !== (profile?.pinHash || localPin)) {
+                        setClearError('Mã PIN 4 số không chính xác.');
+                        return;
+                      }
+                    } else if (clearConfirmInput.trim().toUpperCase() !== 'XOA') {
+                      setClearError('Vui lòng nhập chính xác chữ XOA để xác nhận.');
+                      return;
+                    }
+
+                    setClearing(true);
+                    try {
+                      await onClearAllData?.();
+                      setClearModalOpen(false);
+                      showToast('Đã xóa sạch toàn bộ dữ liệu giao dịch & nhắc việc.');
+                    } catch (err) {
+                      setClearError(err.message || 'Không thể xóa dữ liệu.');
+                    } finally {
+                      setClearing(false);
+                    }
+                  }}
+                  className="space-y-3"
+                >
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    Hành động này sẽ xóa vĩnh viễn{' '}
+                    <strong>{transactions.length} giao dịch</strong> và{' '}
+                    <strong>{tasks.length} nhắc việc</strong> trên đám mây (không thể hoàn tác).
+                  </p>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                      {hasPin
+                        ? 'Nhập mã PIN 4 số để xác nhận'
+                        : 'Nhập chữ XOA để xác nhận'}
+                    </label>
+                    <input
+                      type={hasPin ? 'password' : 'text'}
+                      inputMode={hasPin ? 'numeric' : 'text'}
+                      maxLength={hasPin ? 4 : 10}
+                      required
+                      value={clearConfirmInput}
+                      onChange={(e) => setClearConfirmInput(e.target.value)}
+                      placeholder={hasPin ? '••••' : 'XOA'}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-center text-base font-bold tracking-widest focus:outline-none focus:ring-2 focus:ring-red-500"
+                    />
+                  </div>
+
+                  {clearError && (
+                    <p className="text-xs text-red-500 font-semibold">{clearError}</p>
+                  )}
+
+                  <div className="flex items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setClearModalOpen(false)}
+                      className="flex-1 py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold"
+                    >
+                      Hủy bỏ
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={clearing}
+                      className="flex-1 py-2.5 rounded-2xl bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-xs font-bold"
+                    >
+                      {clearing ? 'Đang xóa...' : 'Xóa vĩnh viễn'}
+                    </button>
+                  </div>
+                </form>
+              );
+            })()}
+          </div>
+        </div>
+      )}
 
       {/* PIN Setup / Change Modal */}
       {pinModalOpen && (

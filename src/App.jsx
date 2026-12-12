@@ -13,6 +13,8 @@ import QuickAddSheet from './components/QuickAddSheet';
 import LunarCalendarModal from './components/LunarCalendarModal';
 import WeatherModal from './components/WeatherModal';
 import WeatherIcon from './components/WeatherIcon';
+import UndoToast from './components/UndoToast';
+import { formatVND } from './utils/format';
 import { sendLocalNotification } from './utils/notifications';
 import {
   formatSolarAndLunarShort,
@@ -33,9 +35,12 @@ function MainApp() {
     addTransaction,
     updateTransaction,
     deleteTransaction,
+    restoreTransaction,
     addTask,
     updateTask,
     deleteTask,
+    restoreTask,
+    clearAllUserData,
     restoreBackupData,
   } = useFirestoreData(user, syncFromProfile);
 
@@ -47,6 +52,7 @@ function MainApp() {
   const [weatherOpen, setWeatherOpen] = useState(false);
   const [weather, setWeather] = useState(() => readWeatherCache());
   const [weatherLoading, setWeatherLoading] = useState(false);
+  const [undoItem, setUndoItem] = useState(null);
 
   // App Lock State
   const [isLocked, setIsLocked] = useState(false);
@@ -192,6 +198,39 @@ function MainApp() {
     if (!user?.uid) return;
     refreshWeather(false);
   }, [user?.uid, profile?.weatherCity]);
+
+  const handleDeleteTransactionWithUndo = async (tx) => {
+    if (!tx?.id) return;
+    await deleteTransaction(tx.id);
+    setUndoItem({
+      key: `tx-${tx.id}-${Date.now()}`,
+      kind: 'transaction',
+      data: tx,
+      message: `Đã xóa giao dịch ${formatVND(tx.amount)}`,
+    });
+  };
+
+  const handleDeleteTaskWithUndo = async (task) => {
+    if (!task?.id) return;
+    await deleteTask(task.id);
+    setUndoItem({
+      key: `task-${task.id}-${Date.now()}`,
+      kind: 'task',
+      data: task,
+      message: `Đã xóa nhắc việc "${task.title}"`,
+    });
+  };
+
+  const handleUndo = async () => {
+    if (!undoItem) return;
+    const current = undoItem;
+    setUndoItem(null);
+    if (current.kind === 'transaction') {
+      await restoreTransaction(current.data);
+    } else if (current.kind === 'task') {
+      await restoreTask(current.data);
+    }
+  };
 
   if (loading) {
     return (
@@ -349,6 +388,7 @@ function MainApp() {
                 setAutoStartVoice(false);
                 setQuickAddOpen(true);
               }}
+              onDeleteTransaction={handleDeleteTransactionWithUndo}
               onQuickAdd={() => {
                 setEditingTx(null);
                 setAutoStartVoice(false);
@@ -363,7 +403,7 @@ function MainApp() {
               profile={profile}
               onAddTask={addTask}
               onUpdateTask={updateTask}
-              onDeleteTask={deleteTask}
+              onDeleteTask={handleDeleteTaskWithUndo}
             />
           )}
 
@@ -376,6 +416,7 @@ function MainApp() {
               syncState={syncState}
               onUpdateProfile={updateUserProfile}
               onRestoreBackup={restoreBackupData}
+              onClearAllData={clearAllUserData}
               onLogout={logout}
             />
           )}
@@ -417,7 +458,15 @@ function MainApp() {
             await addTransaction(data);
           }
         }}
-        onDelete={deleteTransaction}
+        onDelete={handleDeleteTransactionWithUndo}
+      />
+
+      {/* 5-second Undo Toast */}
+      <UndoToast
+        item={undoItem}
+        duration={5000}
+        onUndo={handleUndo}
+        onDismiss={() => setUndoItem(null)}
       />
 
       {/* Vietnamese Lunar & Solar Calendar Modal */}

@@ -182,7 +182,7 @@ export default function QuickAddSheet({
     if (!initialTransaction?.id || !onDelete) return;
     setSaving(true);
     try {
-      await onDelete(initialTransaction.id);
+      await onDelete(initialTransaction);
       onClose();
     } finally {
       setSaving(false);
@@ -460,23 +460,37 @@ export default function QuickAddSheet({
             </div>
           )}
 
-          <button
-            type="button"
-            disabled={saving || !Number(rawAmount)}
-            onClick={handleSubmit}
-            className="w-full py-3.5 rounded-2xl bg-accent-600 hover:bg-accent-700 active:scale-[0.99] disabled:opacity-50 text-white font-bold text-sm shadow-lg shadow-accent-600/25 flex items-center justify-center gap-2 transition-all"
-          >
-            <Check className="w-5 h-5" />
-            <span>
-              {saving
-                ? 'Đang lưu...'
-                : initialTransaction?.id
-                ? 'Cập nhật giao dịch'
-                : type === 'transfer'
-                ? 'Lưu chuyển tiền'
-                : 'Lưu giao dịch'}
-            </span>
-          </button>
+          <div className="flex items-center gap-2">
+            {initialTransaction?.id && (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={handleDelete}
+                className="px-4 py-3.5 rounded-2xl bg-red-500 hover:bg-red-600 active:scale-[0.98] disabled:opacity-50 text-white font-bold text-sm shadow-lg shadow-red-500/25 flex items-center justify-center gap-1.5 transition-all shrink-0"
+              >
+                <Trash2 className="w-4 h-4" />
+                <span>Xóa</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              disabled={saving || !Number(rawAmount)}
+              onClick={handleSubmit}
+              className="flex-1 py-3.5 rounded-2xl bg-accent-600 hover:bg-accent-700 active:scale-[0.99] disabled:opacity-50 text-white font-bold text-sm shadow-lg shadow-accent-600/25 flex items-center justify-center gap-2 transition-all"
+            >
+              <Check className="w-5 h-5" />
+              <span>
+                {saving
+                  ? 'Đang lưu...'
+                  : initialTransaction?.id
+                  ? 'Cập nhật'
+                  : type === 'transfer'
+                  ? 'Lưu chuyển tiền'
+                  : 'Lưu giao dịch'}
+              </span>
+            </button>
+          </div>
         </div>
       </div>
     </div>
