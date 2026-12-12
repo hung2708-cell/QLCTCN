@@ -24,6 +24,7 @@ const DEFAULT_PROFILE = {
   lunarReminderEnabled: true,
   lunarRemindBefore: false,
   lunarReminderTime: '07:30',
+  weatherCity: '',
 };
 
 export function useFirestoreData(user, onProfileLoaded) {

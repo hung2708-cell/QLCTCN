@@ -11,12 +11,15 @@ import TasksTab from './components/TasksTab';
 import SettingsTab from './components/SettingsTab';
 import QuickAddSheet from './components/QuickAddSheet';
 import LunarCalendarModal from './components/LunarCalendarModal';
+import WeatherModal from './components/WeatherModal';
+import WeatherIcon from './components/WeatherIcon';
 import { sendLocalNotification } from './utils/notifications';
 import {
   formatSolarAndLunarShort,
   getLunarOccasionInfo,
   getVNDateParts,
 } from './utils/lunarCalendar';
+import { loadWeather, mapWmoCodeToVi, readWeatherCache } from './utils/weather';
 
 function MainApp() {
   const { user, loading, logout } = useAuth();
@@ -40,6 +43,9 @@ function MainApp() {
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [editingTx, setEditingTx] = useState(null);
   const [calendarOpen, setCalendarOpen] = useState(false);
+  const [weatherOpen, setWeatherOpen] = useState(false);
+  const [weather, setWeather] = useState(() => readWeatherCache());
+  const [weatherLoading, setWeatherLoading] = useState(false);
 
   // App Lock State
   const [isLocked, setIsLocked] = useState(false);
@@ -165,6 +171,27 @@ function MainApp() {
     ).length;
   }, [tasks]);
 
+  // Load real-time weather (with 30-minute LocalStorage cache)
+  const refreshWeather = async (forceRefresh = false) => {
+    setWeatherLoading(true);
+    try {
+      const res = await loadWeather({
+        manualCity: profile?.weatherCity || '',
+        forceRefresh,
+      });
+      if (res?.data) setWeather(res.data);
+    } catch {
+      // Keep existing cached weather if offline
+    } finally {
+      setWeatherLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!user?.uid) return;
+    refreshWeather(false);
+  }, [user?.uid, profile?.weatherCity]);
+
   if (loading) {
     return (
       <div className="h-[100dvh] w-full flex flex-col items-center justify-center bg-slate-50 dark:bg-slate-950 text-slate-500">
@@ -265,6 +292,47 @@ function MainApp() {
             </button>
           </div>
         </div>
+
+        {/* Compact Weather Card inside Header */}
+        <div className="max-w-lg mx-auto mt-2">
+          <button
+            type="button"
+            onClick={() => {
+              if (weather) setWeatherOpen(true);
+              else refreshWeather(true);
+            }}
+            className="w-full rounded-2xl bg-slate-100/80 dark:bg-slate-800/70 hover:bg-slate-200/70 dark:hover:bg-slate-800 border border-slate-200/60 dark:border-slate-700/60 px-3 py-1.5 flex items-center justify-between gap-2 transition-colors text-left"
+          >
+            {weather ? (
+              <>
+                <div className="flex items-center gap-2 min-w-0">
+                  <WeatherIcon code={weather.current.code} className="w-4 h-4 shrink-0" />
+                  <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                    {weather.cityName}
+                  </span>
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                    • {mapWmoCodeToVi(weather.current.code).label}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="text-xs font-extrabold text-sky-600 dark:text-sky-400">
+                    {weather.current.temp}°C
+                  </span>
+                  <span className="text-[10px] text-slate-400">Chi tiết ›</span>
+                </div>
+              </>
+            ) : (
+              <div className="flex items-center justify-between w-full text-[11px] text-slate-500 dark:text-slate-400">
+                <span>
+                  {weatherLoading
+                    ? 'Đang tải thời tiết khu vực...'
+                    : 'Chạm để xem thời tiết hôm nay'}
+                </span>
+                <span className="font-semibold text-sky-600 dark:text-sky-400">Tải lại</span>
+              </div>
+            )}
+          </button>
+        </div>
       </header>
 
       {/* Scrollable Content */}
@@ -343,6 +411,15 @@ function MainApp() {
       <LunarCalendarModal
         isOpen={calendarOpen}
         onClose={() => setCalendarOpen(false)}
+      />
+
+      {/* Weather Detail Modal */}
+      <WeatherModal
+        isOpen={weatherOpen}
+        weather={weather}
+        loading={weatherLoading}
+        onRefresh={() => refreshWeather(true)}
+        onClose={() => setWeatherOpen(false)}
       />
     </div>
   );

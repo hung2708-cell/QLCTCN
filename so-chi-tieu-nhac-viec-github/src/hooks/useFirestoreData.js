@@ -1,0 +1,280 @@
+import { useEffect, useState, useCallback } from 'react';
+import {
+  collection,
+  doc,
+  onSnapshot,
+  setDoc,
+  addDoc,
+  updateDoc,
+  deleteDoc,
+  query,
+  orderBy,
+  writeBatch,
+} from 'firebase/firestore';
+import { db } from '../firebase';
+
+const DEFAULT_PROFILE = {
+  displayName: '',
+  email: '',
+  monthlyBudget: 10000000,
+  themeMode: 'light',
+  accentTheme: 'blue',
+  biometricEnabled: false,
+  pinHash: '',
+  lunarReminderEnabled: true,
+  lunarRemindBefore: false,
+  lunarReminderTime: '07:30',
+};
+
+export function useFirestoreData(user, onProfileLoaded) {
+  const [profile, setProfile] = useState(DEFAULT_PROFILE);
+  const [transactions, setTransactions] = useState([]);
+  const [tasks, setTasks] = useState([]);
+  const [loadingData, setLoadingData] = useState(true);
+  const [isOnline, setIsOnline] = useState(() => navigator.onLine);
+  const [syncState, setSyncState] = useState('synced'); // 'synced' | 'pending' | 'offline'
+
+  useEffect(() => {
+    const goOnline = () => setIsOnline(true);
+    const goOffline = () => setIsOnline(false);
+    window.addEventListener('online', goOnline);
+    window.addEventListener('offline', goOffline);
+    return () => {
+      window.removeEventListener('online', goOnline);
+      window.removeEventListener('offline', goOffline);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!user?.uid) {
+      setProfile(DEFAULT_PROFILE);
+      setTransactions([]);
+      setTasks([]);
+      setLoadingData(false);
+      return;
+    }
+
+    setLoadingData(true);
+    const uid = user.uid;
+
+    // users/{uid}/profile/main
+    const profileRef = doc(db, 'users', uid, 'profile', 'main');
+    const unsubProfile = onSnapshot(
+      profileRef,
+      { includeMetadataChanges: true },
+      (snap) => {
+        if (snap.exists()) {
+          const data = { ...DEFAULT_PROFILE, ...snap.data() };
+          setProfile(data);
+          onProfileLoaded?.(data);
+        } else {
+          const initial = {
+            ...DEFAULT_PROFILE,
+            displayName: user.displayName || 'Người dùng',
+            email: user.email || '',
+            themeMode: localStorage.getItem('qlct_theme_mode') || 'light',
+            accentTheme: localStorage.getItem('qlct_theme_accent') || 'blue',
+            createdAt: new Date().toISOString(),
+          };
+          setProfile(initial);
+          setDoc(profileRef, initial, { merge: true }).catch(() => {});
+        }
+        if (!navigator.onLine) {
+          setSyncState('offline');
+        } else if (snap.metadata.hasPendingWrites) {
+          setSyncState('pending');
+        } else {
+          setSyncState('synced');
+        }
+      },
+      () => {
+        setSyncState(navigator.onLine ? 'synced' : 'offline');
+      }
+    );
+
+    // users/{uid}/transactions
+    const txQuery = query(
+      collection(db, 'users', uid, 'transactions'),
+      orderBy('date', 'desc')
+    );
+    const unsubTx = onSnapshot(
+      txQuery,
+      { includeMetadataChanges: true },
+      (snap) => {
+        const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        setTransactions(list);
+        setLoadingData(false);
+        if (!navigator.onLine) {
+          setSyncState('offline');
+        } else if (snap.metadata.hasPendingWrites) {
+          setSyncState('pending');
+        } else {
+          setSyncState('synced');
+        }
+      },
+      () => {
+        setLoadingData(false);
+      }
+    );
+
+    // users/{uid}/tasks
+    const taskQuery = query(
+      collection(db, 'users', uid, 'tasks'),
+      orderBy('dueDate', 'asc')
+    );
+    const unsubTasks = onSnapshot(
+      taskQuery,
+      { includeMetadataChanges: true },
+      (snap) => {
+        const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        setTasks(list);
+      },
+      () => {}
+    );
+
+    return () => {
+      unsubProfile();
+      unsubTx();
+      unsubTasks();
+    };
+  }, [user?.uid]);
+
+  useEffect(() => {
+    if (!isOnline) setSyncState('offline');
+    else if (syncState === 'offline') setSyncState('synced');
+  }, [isOnline]);
+
+  const updateUserProfile = useCallback(
+    async (partial) => {
+      if (!user?.uid) return;
+      const profileRef = doc(db, 'users', user.uid, 'profile', 'main');
+      setProfile((prev) => ({ ...prev, ...partial }));
+      await setDoc(profileRef, partial, { merge: true });
+    },
+    [user?.uid]
+  );
+
+  const addTransaction = useCallback(
+    async (txData) => {
+      if (!user?.uid) return;
+      await addDoc(collection(db, 'users', user.uid, 'transactions'), {
+        ...txData,
+        createdAt: new Date().toISOString(),
+      });
+    },
+    [user?.uid]
+  );
+
+  const updateTransaction = useCallback(
+    async (id, txData) => {
+      if (!user?.uid || !id) return;
+      await updateDoc(doc(db, 'users', user.uid, 'transactions', id), {
+        ...txData,
+        updatedAt: new Date().toISOString(),
+      });
+    },
+    [user?.uid]
+  );
+
+  const deleteTransaction = useCallback(
+    async (id) => {
+      if (!user?.uid || !id) return;
+      await deleteDoc(doc(db, 'users', user.uid, 'transactions', id));
+    },
+    [user?.uid]
+  );
+
+  const addTask = useCallback(
+    async (taskData) => {
+      if (!user?.uid) return;
+      await addDoc(collection(db, 'users', user.uid, 'tasks'), {
+        ...taskData,
+        completed: false,
+        notified: false,
+        createdAt: new Date().toISOString(),
+      });
+    },
+    [user?.uid]
+  );
+
+  const updateTask = useCallback(
+    async (id, taskData) => {
+      if (!user?.uid || !id) return;
+      await updateDoc(doc(db, 'users', user.uid, 'tasks', id), {
+        ...taskData,
+        updatedAt: new Date().toISOString(),
+      });
+    },
+    [user?.uid]
+  );
+
+  const deleteTask = useCallback(
+    async (id) => {
+      if (!user?.uid || !id) return;
+      await deleteDoc(doc(db, 'users', user.uid, 'tasks', id));
+    },
+    [user?.uid]
+  );
+
+  const restoreBackupData = useCallback(
+    async (backup) => {
+      if (!user?.uid || !backup) throw new Error('Dữ liệu sao lưu không hợp lệ.');
+      const uid = user.uid;
+      const batch = writeBatch(db);
+
+      if (backup.profile && typeof backup.profile === 'object') {
+        const { displayName, monthlyBudget, themeMode, accentTheme } = backup.profile;
+        batch.set(
+          doc(db, 'users', uid, 'profile', 'main'),
+          {
+            ...(displayName ? { displayName } : {}),
+            ...(monthlyBudget ? { monthlyBudget } : {}),
+            ...(themeMode ? { themeMode } : {}),
+            ...(accentTheme ? { accentTheme } : {}),
+          },
+          { merge: true }
+        );
+      }
+
+      if (Array.isArray(backup.transactions)) {
+        backup.transactions.forEach((tx) => {
+          const ref = tx.id
+            ? doc(db, 'users', uid, 'transactions', tx.id)
+            : doc(collection(db, 'users', uid, 'transactions'));
+          const { id, ...rest } = tx;
+          batch.set(ref, rest, { merge: true });
+        });
+      }
+
+      if (Array.isArray(backup.tasks)) {
+        backup.tasks.forEach((task) => {
+          const ref = task.id
+            ? doc(db, 'users', uid, 'tasks', task.id)
+            : doc(collection(db, 'users', uid, 'tasks'));
+          const { id, ...rest } = task;
+          batch.set(ref, rest, { merge: true });
+        });
+      }
+
+      await batch.commit();
+    },
+    [user?.uid]
+  );
+
+  return {
+    profile,
+    transactions,
+    tasks,
+    loadingData,
+    isOnline,
+    syncState,
+    updateUserProfile,
+    addTransaction,
+    updateTransaction,
+    deleteTransaction,
+    addTask,
+    updateTask,
+    deleteTask,
+    restoreBackupData,
+  };
+}

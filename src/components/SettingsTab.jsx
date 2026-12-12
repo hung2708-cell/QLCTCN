@@ -17,6 +17,7 @@ import {
   X,
   MoonStar,
   Clock,
+  MapPin,
 } from 'lucide-react';
 import { ACCENT_THEMES } from '../constants/themes';
 import { useTheme } from '../contexts/ThemeContext';
@@ -45,6 +46,7 @@ export default function SettingsTab({
   const [budgetInput, setBudgetInput] = useState(() =>
     profile?.monthlyBudget ? formatNumberDots(profile.monthlyBudget) : '10.000.000'
   );
+  const [cityInput, setCityInput] = useState(() => profile?.weatherCity || '');
   const [pinModalOpen, setPinModalOpen] = useState(false);
   const [pinMode, setPinMode] = useState('setup'); // 'setup' | 'change'
   const [newPin, setNewPin] = useState('');
@@ -444,6 +446,54 @@ export default function SettingsTab({
             className="px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-accent-500 disabled:opacity-40"
           />
         </div>
+      </div>
+
+      {/* Weather Location Setting */}
+      <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 space-y-3">
+        <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
+          <MapPin className="w-4 h-4 text-sky-500" />
+          <span>Vị trí thời tiết</span>
+        </div>
+        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+          Mặc định dùng GPS điện thoại. Nhập tên tỉnh/thành phố bên dưới nếu bạn tắt định vị.
+        </p>
+        <div className="flex items-center gap-2">
+          <input
+            type="text"
+            value={cityInput}
+            onChange={(e) => setCityInput(e.target.value)}
+            placeholder="VD: Cao Bằng, Hà Nội, Đà Nẵng..."
+            className="flex-1 px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-accent-500"
+          />
+          <button
+            type="button"
+            onClick={async () => {
+              const trimmed = cityInput.trim();
+              await onUpdateProfile({ weatherCity: trimmed });
+              showToast(
+                trimmed
+                  ? `Đã đặt vị trí thời tiết: ${trimmed}`
+                  : 'Đã chuyển sang tự động định vị GPS.'
+              );
+            }}
+            className="px-4 py-2.5 rounded-2xl bg-accent-600 hover:bg-accent-700 text-white text-xs font-bold shrink-0"
+          >
+            Lưu
+          </button>
+        </div>
+        {profile?.weatherCity && (
+          <button
+            type="button"
+            onClick={async () => {
+              setCityInput('');
+              await onUpdateProfile({ weatherCity: '' });
+              showToast('Đã chuyển sang tự động định vị GPS.');
+            }}
+            className="text-xs font-semibold text-sky-600 dark:text-sky-400 hover:underline"
+          >
+            ← Quay lại dùng định vị GPS tự động
+          </button>
+        )}
       </div>
 
       {/* Export & Backup */}

@@ -1,0 +1,359 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Cloud, CloudOff, Moon, Sun, CalendarDays } from 'lucide-react';
+import { AuthProvider, useAuth } from './contexts/AuthContext';
+import { ThemeProvider, useTheme } from './contexts/ThemeContext';
+import { useFirestoreData } from './hooks/useFirestoreData';
+import AuthScreen from './components/AuthScreen';
+import LockScreen from './components/LockScreen';
+import BottomNav from './components/BottomNav';
+import ExpensesTab from './components/ExpensesTab';
+import TasksTab from './components/TasksTab';
+import SettingsTab from './components/SettingsTab';
+import QuickAddSheet from './components/QuickAddSheet';
+import LunarCalendarModal from './components/LunarCalendarModal';
+import { sendLocalNotification } from './utils/notifications';
+import {
+  formatSolarAndLunarShort,
+  getLunarOccasionInfo,
+  getVNDateParts,
+} from './utils/lunarCalendar';
+
+function MainApp() {
+  const { user, loading, logout } = useAuth();
+  const { mode, toggleMode, syncFromProfile } = useTheme();
+  const {
+    profile,
+    transactions,
+    tasks,
+    syncState,
+    updateUserProfile,
+    addTransaction,
+    updateTransaction,
+    deleteTransaction,
+    addTask,
+    updateTask,
+    deleteTask,
+    restoreBackupData,
+  } = useFirestoreData(user, syncFromProfile);
+
+  const [activeTab, setActiveTab] = useState('expenses');
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [editingTx, setEditingTx] = useState(null);
+  const [calendarOpen, setCalendarOpen] = useState(false);
+
+  // App Lock State
+  const [isLocked, setIsLocked] = useState(false);
+  const initialLockCheckedRef = useRef(false);
+  const hiddenAtRef = useRef(null);
+  const notifiedIdsRef = useRef(new Set());
+
+  // Persist lock flag locally for instant lock on app reopen before Firestore loads
+  useEffect(() => {
+    if (!user?.uid) {
+      setIsLocked(false);
+      initialLockCheckedRef.current = false;
+      return;
+    }
+
+    const localEnabled = localStorage.getItem(`qlct_lock_enabled_${user.uid}`) === 'true';
+    if (!initialLockCheckedRef.current) {
+      if (localEnabled || profile?.biometricEnabled) {
+        setIsLocked(true);
+      }
+      initialLockCheckedRef.current = true;
+    }
+  }, [user?.uid, profile?.biometricEnabled]);
+
+  useEffect(() => {
+    if (!user?.uid) return;
+    localStorage.setItem(
+      `qlct_lock_enabled_${user.uid}`,
+      profile?.biometricEnabled ? 'true' : 'false'
+    );
+  }, [user?.uid, profile?.biometricEnabled]);
+
+  // Auto-lock after 1 minute in background
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (!user?.uid || !profile?.biometricEnabled) return;
+      if (document.visibilityState === 'hidden') {
+        hiddenAtRef.current = Date.now();
+      } else if (document.visibilityState === 'visible' && hiddenAtRef.current) {
+        const elapsed = Date.now() - hiddenAtRef.current;
+        hiddenAtRef.current = null;
+        if (elapsed >= 60 * 1000) {
+          setIsLocked(true);
+        }
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, [user?.uid, profile?.biometricEnabled]);
+
+  // Task Web Notification Scheduler
+  useEffect(() => {
+    if (!user?.uid || tasks.length === 0) return;
+
+    const checkDueTasks = () => {
+      const now = Date.now();
+      tasks.forEach((task) => {
+        if (task.completed || task.notified || notifiedIdsRef.current.has(task.id)) return;
+        const dueMs = new Date(task.dueDate).getTime();
+        if (!Number.isNaN(dueMs) && dueMs <= now && now - dueMs < 24 * 60 * 60 * 1000) {
+          notifiedIdsRef.current.add(task.id);
+          sendLocalNotification(
+            'Nhắc việc đến hạn',
+            task.title,
+            `task-${task.id}`
+          );
+          updateTask(task.id, { notified: true }).catch(() => {});
+        }
+      });
+    };
+
+    checkDueTasks();
+    const interval = setInterval(checkDueTasks, 15000);
+    return () => clearInterval(interval);
+  }, [user?.uid, tasks, updateTask]);
+
+  // Lunar Calendar (Mùng 1 & Rằm 15) Web Notification Scheduler
+  useEffect(() => {
+    if (!user?.uid) return;
+    const enabled = profile?.lunarReminderEnabled ?? true;
+    if (!enabled) return;
+
+    const checkLunarReminder = () => {
+      const now = new Date();
+      const occ = getLunarOccasionInfo(now);
+      if (!occ) return;
+      if (!occ.isToday && !profile?.lunarRemindBefore) return;
+
+      const vn = getVNDateParts(now);
+      const [targetHour, targetMin] = (profile?.lunarReminderTime || '07:30')
+        .split(':')
+        .map((n) => Number(n) || 0);
+
+      const nowMinutes = vn.hour * 60 + vn.minute;
+      const targetMinutes = targetHour * 60 + targetMin;
+      if (nowMinutes < targetMinutes) return;
+
+      const dateKey = `${vn.year}-${String(vn.month).padStart(2, '0')}-${String(
+        vn.day
+      ).padStart(2, '0')}`;
+      const storageKey = `qlct_lunar_notified_${user.uid}_${dateKey}_${occ.kind}`;
+      if (localStorage.getItem(storageKey)) return;
+
+      localStorage.setItem(storageKey, '1');
+      sendLocalNotification(occ.title, occ.subtitle, `lunar-${dateKey}`);
+    };
+
+    checkLunarReminder();
+    const interval = setInterval(checkLunarReminder, 30000);
+    return () => clearInterval(interval);
+  }, [
+    user?.uid,
+    profile?.lunarReminderEnabled,
+    profile?.lunarRemindBefore,
+    profile?.lunarReminderTime,
+  ]);
+
+  const overdueCount = useMemo(() => {
+    const now = Date.now();
+    return tasks.filter(
+      (t) => !t.completed && t.dueDate && new Date(t.dueDate).getTime() < now
+    ).length;
+  }, [tasks]);
+
+  if (loading) {
+    return (
+      <div className="h-[100dvh] w-full flex flex-col items-center justify-center bg-slate-50 dark:bg-slate-950 text-slate-500">
+        <div className="w-10 h-10 border-4 border-accent-500 border-t-transparent rounded-full animate-spin mb-3" />
+        <p className="text-xs font-medium">Đang tải ứng dụng...</p>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <AuthScreen />;
+  }
+
+  if (isLocked) {
+    return (
+      <LockScreen
+        user={user}
+        pinHash={profile?.pinHash}
+        onUnlock={() => setIsLocked(false)}
+        onLogout={logout}
+      />
+    );
+  }
+
+  return (
+    <div className="app-shell bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+      {/* Top Header */}
+      <header className="shrink-0 bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border-b border-slate-200/70 dark:border-slate-800 px-4 py-2.5 z-20">
+        <div className="max-w-lg mx-auto flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <div className="w-2.5 h-2.5 rounded-full bg-accent-600 shrink-0" />
+              <h1 className="text-base font-extrabold tracking-tight truncate">
+                {activeTab === 'expenses'
+                  ? 'Sổ Chi Tiêu'
+                  : activeTab === 'tasks'
+                  ? 'Nhắc Việc Cá Nhân'
+                  : 'Dữ Liệu & Cài Đặt'}
+              </h1>
+            </div>
+            <button
+              type="button"
+              onClick={() => setCalendarOpen(true)}
+              className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400 hover:text-accent-600 dark:hover:text-accent-400 transition-colors"
+            >
+              <CalendarDays className="w-3 h-3 text-red-500 shrink-0" />
+              <span className="truncate">{formatSolarAndLunarShort(new Date())}</span>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setCalendarOpen(true)}
+              className="p-2 rounded-xl bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/50 transition-colors"
+              title="Mở Lịch Vạn Niên"
+              aria-label="Mở Lịch Vạn Niên"
+            >
+              <CalendarDays className="w-4 h-4" />
+            </button>
+
+            <span
+              title={syncState === 'offline' ? 'Đang ngoại tuyến' : 'Đã đồng bộ'}
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-bold ${
+                syncState === 'offline'
+                  ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+                  : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+              }`}
+            >
+              {syncState === 'offline' ? (
+                <>
+                  <CloudOff className="w-3 h-3" />
+                  <span className="hidden sm:inline">Ngoại tuyến</span>
+                </>
+              ) : (
+                <>
+                  <Cloud className="w-3 h-3" />
+                  <span className="hidden sm:inline">Đồng bộ</span>
+                </>
+              )}
+            </span>
+
+            <button
+              type="button"
+              onClick={() => {
+                const next = mode === 'dark' ? 'light' : 'dark';
+                toggleMode();
+                updateUserProfile({ themeMode: next }).catch(() => {});
+              }}
+              className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
+              aria-label="Chuyển chế độ Sáng/Tối"
+            >
+              {mode === 'dark' ? (
+                <Sun className="w-4 h-4 text-amber-400" />
+              ) : (
+                <Moon className="w-4 h-4" />
+              )}
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Scrollable Content */}
+      <main className="flex-1 overflow-y-auto px-4 pt-4 no-scrollbar">
+        <div className="max-w-lg mx-auto">
+          {activeTab === 'expenses' && (
+            <ExpensesTab
+              transactions={transactions}
+              monthlyBudget={profile?.monthlyBudget}
+              onEditTransaction={(tx) => {
+                setEditingTx(tx);
+                setQuickAddOpen(true);
+              }}
+              onQuickAdd={() => {
+                setEditingTx(null);
+                setQuickAddOpen(true);
+              }}
+            />
+          )}
+
+          {activeTab === 'tasks' && (
+            <TasksTab
+              tasks={tasks}
+              profile={profile}
+              onAddTask={addTask}
+              onUpdateTask={updateTask}
+              onDeleteTask={deleteTask}
+            />
+          )}
+
+          {activeTab === 'settings' && (
+            <SettingsTab
+              user={user}
+              profile={profile}
+              transactions={transactions}
+              tasks={tasks}
+              syncState={syncState}
+              onUpdateProfile={updateUserProfile}
+              onRestoreBackup={restoreBackupData}
+              onLogout={logout}
+            />
+          )}
+        </div>
+      </main>
+
+      {/* Fixed Bottom Navigation */}
+      <BottomNav
+        activeTab={activeTab}
+        onChangeTab={setActiveTab}
+        onQuickAdd={() => {
+          setEditingTx(null);
+          setQuickAddOpen(true);
+        }}
+        overdueCount={overdueCount}
+      />
+
+      {/* Quick Add / Edit Transaction Bottom Sheet */}
+      <QuickAddSheet
+        isOpen={quickAddOpen}
+        initialTransaction={editingTx}
+        onClose={() => {
+          setQuickAddOpen(false);
+          setEditingTx(null);
+        }}
+        onSave={async (data) => {
+          if (editingTx?.id) {
+            await updateTransaction(editingTx.id, data);
+          } else {
+            await addTransaction(data);
+          }
+        }}
+        onDelete={deleteTransaction}
+      />
+
+      {/* Vietnamese Lunar & Solar Calendar Modal */}
+      <LunarCalendarModal
+        isOpen={calendarOpen}
+        onClose={() => setCalendarOpen(false)}
+      />
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ThemeProvider>
+      <AuthProvider>
+        <MainApp />
+      </AuthProvider>
+    </ThemeProvider>
+  );
+}
