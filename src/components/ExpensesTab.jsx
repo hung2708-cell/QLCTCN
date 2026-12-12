@@ -6,9 +6,17 @@ import {
   AlertTriangle,
   Filter,
   Wallet as WalletIcon,
+  ArrowRightLeft,
+  ArrowDownRight,
+  ArrowUpRight,
 } from 'lucide-react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
-import { CATEGORIES, getCategoryById, getWalletById } from '../constants/categories';
+import {
+  CATEGORIES,
+  getCategoryById,
+  getWalletById,
+  getWalletList,
+} from '../constants/categories';
 import {
   formatVND,
   formatDateTimeVN,
@@ -17,15 +25,25 @@ import {
 } from '../utils/format';
 import { formatLunarShort } from '../utils/lunarCalendar';
 
+const getPrevMonthKey = (monthKey) => {
+  const [y, m] = monthKey.split('-').map(Number);
+  if (!y || !m) return '';
+  if (m === 1) return `${y - 1}-12`;
+  return `${y}-${String(m - 1).padStart(2, '0')}`;
+};
+
 export default function ExpensesTab({
   transactions,
   monthlyBudget,
+  wallets: profileWallets,
   onEditTransaction,
   onQuickAdd,
 }) {
   const [selectedMonth, setSelectedMonth] = useState(() => getMonthKey(new Date()));
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
+
+  const walletList = useMemo(() => getWalletList(profileWallets), [profileWallets]);
 
   const availableMonths = useMemo(() => {
     const set = new Set([getMonthKey(new Date())]);
@@ -36,20 +54,42 @@ export default function ExpensesTab({
     return Array.from(set).sort((a, b) => b.localeCompare(a));
   }, [transactions]);
 
-  const totalBalance = useMemo(() => {
-    return transactions.reduce((acc, tx) => {
+  // Individual wallet balances + total net balance
+  const { totalBalance, walletBalances } = useMemo(() => {
+    const balances = {};
+    walletList.forEach((w) => {
+      balances[w.id] = 0;
+    });
+
+    let total = 0;
+    transactions.forEach((tx) => {
       const amt = Number(tx.amount) || 0;
-      return tx.type === 'income' ? acc + amt : acc - amt;
-    }, 0);
-  }, [transactions]);
+      const wId = tx.wallet || 'cash';
+      if (tx.type === 'income') {
+        balances[wId] = (balances[wId] || 0) + amt;
+        total += amt;
+      } else if (tx.type === 'transfer') {
+        const destId = tx.toWallet || 'bank';
+        balances[wId] = (balances[wId] || 0) - amt;
+        balances[destId] = (balances[destId] || 0) + amt;
+      } else {
+        balances[wId] = (balances[wId] || 0) - amt;
+        total -= amt;
+      }
+    });
+
+    return { totalBalance: total, walletBalances: balances };
+  }, [transactions, walletList]);
 
   const monthTransactions = useMemo(() => {
     return transactions.filter((tx) => getMonthKey(tx.date) === selectedMonth);
   }, [transactions, selectedMonth]);
 
+  // Monthly Income & Expense (excluding internal transfers)
   const { monthIncome, monthExpense } = useMemo(() => {
     return monthTransactions.reduce(
       (acc, tx) => {
+        if (tx.type === 'transfer') return acc;
         const amt = Number(tx.amount) || 0;
         if (tx.type === 'income') acc.monthIncome += amt;
         else acc.monthExpense += amt;
@@ -58,6 +98,32 @@ export default function ExpensesTab({
       { monthIncome: 0, monthExpense: 0 }
     );
   }, [monthTransactions]);
+
+  // Compare with same period last month
+  const momComparison = useMemo(() => {
+    const prevKey = getPrevMonthKey(selectedMonth);
+    if (!prevKey) return null;
+
+    const currentMonthKey = getMonthKey(new Date());
+    const isCurrentMonth = selectedMonth === currentMonthKey;
+    const cutoffDay = isCurrentMonth ? new Date().getDate() : 31;
+
+    const prevExpense = transactions
+      .filter((tx) => {
+        if (tx.type !== 'expense' || getMonthKey(tx.date) !== prevKey) return false;
+        if (!isCurrentMonth) return true;
+        const d = new Date(tx.date);
+        return !Number.isNaN(d.getTime()) && d.getDate() <= cutoffDay;
+      })
+      .reduce((sum, tx) => sum + (Number(tx.amount) || 0), 0);
+
+    if (prevExpense <= 0) return null;
+    const diffPct = Math.round(((monthExpense - prevExpense) / prevExpense) * 100);
+    return {
+      diffPct,
+      prevExpense,
+    };
+  }, [transactions, selectedMonth, monthExpense]);
 
   const budgetLimit = Number(monthlyBudget) || 0;
   const budgetPercent =
@@ -94,12 +160,37 @@ export default function ExpensesTab({
         return false;
       }
       if (!q) return true;
-      const cat = getCategoryById(tx.category).label.toLowerCase();
-      const wallet = getWalletById(tx.wallet).label.toLowerCase();
+      const cat =
+        tx.type === 'transfer'
+          ? 'chuyển tiền'
+          : getCategoryById(tx.category).label.toLowerCase();
+      const wallet = getWalletById(tx.wallet, profileWallets).label.toLowerCase();
+      const toWallet = tx.toWallet
+        ? getWalletById(tx.toWallet, profileWallets).label.toLowerCase()
+        : '';
       const note = (tx.note || '').toLowerCase();
-      return cat.includes(q) || wallet.includes(q) || note.includes(q);
+      return (
+        cat.includes(q) ||
+        wallet.includes(q) ||
+        toWallet.includes(q) ||
+        note.includes(q)
+      );
     });
-  }, [monthTransactions, selectedCategory, searchQuery]);
+  }, [monthTransactions, selectedCategory, searchQuery, profileWallets]);
+
+  const searchTotals = useMemo(() => {
+    return filteredTransactions.reduce(
+      (acc, tx) => {
+        const amt = Number(tx.amount) || 0;
+        if (tx.type === 'income') acc.income += amt;
+        else if (tx.type === 'expense') acc.expense += amt;
+        return acc;
+      },
+      { income: 0, expense: 0 }
+    );
+  }, [filteredTransactions]);
+
+  const isFiltering = Boolean(searchQuery.trim() || selectedCategory !== 'all');
 
   return (
     <div className="space-y-4 pb-6">
@@ -109,7 +200,7 @@ export default function ExpensesTab({
           <div>
             <p className="text-xs font-medium text-white/80 flex items-center gap-1.5">
               <WalletIcon className="w-3.5 h-3.5" />
-              <span>Số dư hiện tại</span>
+              <span>Tổng số dư các ví</span>
             </p>
             <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight mt-0.5">
               {formatVND(totalBalance)}
@@ -147,6 +238,27 @@ export default function ExpensesTab({
             <p className="text-base font-bold mt-1 truncate">{formatVND(monthExpense)}</p>
           </div>
         </div>
+
+        {/* Month-over-Month Comparison Badge */}
+        {momComparison && (
+          <div className="mt-3 flex items-center gap-1.5 text-[11px] font-semibold">
+            {momComparison.diffPct < 0 ? (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-400/20 text-emerald-100 border border-emerald-300/30">
+                <ArrowDownRight className="w-3.5 h-3.5" />
+                Giảm {Math.abs(momComparison.diffPct)}% so với cùng kỳ tháng trước
+              </span>
+            ) : momComparison.diffPct > 0 ? (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-400/20 text-rose-100 border border-rose-300/30">
+                <ArrowUpRight className="w-3.5 h-3.5" />
+                Tăng {momComparison.diffPct}% so với cùng kỳ tháng trước
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/15 text-white/90">
+                Chi tiêu tương đương cùng kỳ tháng trước
+              </span>
+            )}
+          </div>
+        )}
 
         {/* Budget Progress Bar */}
         {budgetLimit > 0 && (
@@ -186,6 +298,34 @@ export default function ExpensesTab({
             )}
           </div>
         )}
+      </div>
+
+      {/* Multi-Wallet Balances Strip */}
+      <div className="flex items-center gap-2.5 overflow-x-auto no-scrollbar pb-0.5">
+        {walletList.map((w) => {
+          const Icon = w.icon;
+          const bal = walletBalances[w.id] || 0;
+          return (
+            <div
+              key={w.id}
+              className="shrink-0 min-w-[132px] rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 px-3.5 py-2.5 shadow-xs"
+            >
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                <Icon className="w-3.5 h-3.5 text-accent-600 dark:text-accent-400 shrink-0" />
+                <span className="truncate">{w.label}</span>
+              </div>
+              <p
+                className={`text-sm font-extrabold mt-1 truncate ${
+                  bal < 0
+                    ? 'text-red-600 dark:text-red-400'
+                    : 'text-slate-900 dark:text-white'
+                }`}
+              >
+                {formatVND(bal)}
+              </p>
+            </div>
+          );
+        })}
       </div>
 
       {/* Expense Breakdown Pie Chart */}
@@ -239,7 +379,8 @@ export default function ExpensesTab({
 
             <div className="space-y-2">
               {pieData.map((item) => {
-                const pct = monthExpense > 0 ? Math.round((item.value / monthExpense) * 100) : 0;
+                const pct =
+                  monthExpense > 0 ? Math.round((item.value / monthExpense) * 100) : 0;
                 return (
                   <div key={item.id} className="flex items-center justify-between text-xs">
                     <div className="flex items-center gap-2 min-w-0">
@@ -307,6 +448,27 @@ export default function ExpensesTab({
             </button>
           ))}
         </div>
+
+        {/* Search Results Summary Total */}
+        {isFiltering && (
+          <div className="rounded-2xl bg-accent-50 dark:bg-accent-950/40 border border-accent-200/70 dark:border-accent-800/50 px-3.5 py-2 flex items-center justify-between gap-2 text-xs">
+            <span className="font-semibold text-accent-800 dark:text-accent-200">
+              Kết quả: {filteredTransactions.length} giao dịch
+            </span>
+            <div className="flex items-center gap-2 font-bold">
+              {searchTotals.expense > 0 && (
+                <span className="text-red-600 dark:text-red-400">
+                  Chi: {formatVND(searchTotals.expense)}
+                </span>
+              )}
+              {searchTotals.income > 0 && (
+                <span className="text-emerald-600 dark:text-emerald-400">
+                  Thu: {formatVND(searchTotals.income)}
+                </span>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Transaction History */}
@@ -329,10 +491,14 @@ export default function ExpensesTab({
         ) : (
           <div className="space-y-2">
             {filteredTransactions.map((tx) => {
-              const cat = getCategoryById(tx.category);
-              const wallet = getWalletById(tx.wallet);
-              const Icon = cat.icon;
+              const isTransfer = tx.type === 'transfer';
               const isIncome = tx.type === 'income';
+              const cat = getCategoryById(tx.category);
+              const fromWallet = getWalletById(tx.wallet, profileWallets);
+              const destWallet = tx.toWallet
+                ? getWalletById(tx.toWallet, profileWallets)
+                : null;
+              const Icon = isTransfer ? ArrowRightLeft : cat.icon;
 
               return (
                 <button
@@ -342,7 +508,11 @@ export default function ExpensesTab({
                   className="w-full text-left rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 p-3.5 flex items-center gap-3 hover:border-accent-300 dark:hover:border-accent-700 active:scale-[0.99] transition-all"
                 >
                   <div
-                    className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${cat.bgClass}`}
+                    className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${
+                      isTransfer
+                        ? 'bg-sky-100 text-sky-600 dark:bg-sky-950/60 dark:text-sky-400'
+                        : cat.bgClass
+                    }`}
                   >
                     <Icon className="w-5 h-5" />
                   </div>
@@ -350,23 +520,27 @@ export default function ExpensesTab({
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between gap-2">
                       <p className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                        {tx.note || cat.label}
+                        {tx.note || (isTransfer ? 'Chuyển tiền nội bộ' : cat.label)}
                       </p>
                       <span
                         className={`text-sm font-extrabold shrink-0 ${
-                          isIncome
+                          isTransfer
+                            ? 'text-sky-600 dark:text-sky-400'
+                            : isIncome
                             ? 'text-emerald-600 dark:text-emerald-400'
                             : 'text-red-600 dark:text-red-400'
                         }`}
                       >
-                        {isIncome ? '+' : '-'}
+                        {isTransfer ? '' : isIncome ? '+' : '-'}
                         {formatVND(tx.amount)}
                       </span>
                     </div>
 
                     <div className="flex items-center justify-between gap-2 mt-1 text-[11px] text-slate-400">
                       <span className="truncate">
-                        {cat.label} • {wallet.label}
+                        {isTransfer
+                          ? `${fromWallet.label} → ${destWallet?.label || ''}`
+                          : `${cat.label} • ${fromWallet.label}`}
                       </span>
                       <span className="shrink-0">
                         {formatDateTimeVN(tx.date)} • {formatLunarShort(tx.date)}

@@ -1,16 +1,16 @@
 import React from 'react';
-import { Wallet, CheckSquare, Settings, Plus } from 'lucide-react';
+import { Wallet, CheckSquare, Settings, Plus, Mic } from 'lucide-react';
 
-export default function BottomNav({ activeTab, onChangeTab, onQuickAdd, overdueCount = 0 }) {
-  const navItems = [
-    { id: 'expenses', label: 'Sổ Chi Tiêu', icon: Wallet },
-    { id: 'tasks', label: 'Nhắc Việc', icon: CheckSquare, badge: overdueCount },
-    { id: 'settings', label: 'Cài Đặt', icon: Settings },
-  ];
-
+export default function BottomNav({
+  activeTab,
+  onChangeTab,
+  onQuickAdd,
+  onVoiceAdd,
+  overdueCount = 0,
+}) {
   return (
     <nav className="shrink-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-lg border-t border-slate-200/80 dark:border-slate-800 safe-bottom z-30">
-      <div className="max-w-lg mx-auto grid grid-cols-4 items-center h-16 px-2 relative">
+      <div className="max-w-lg mx-auto grid grid-cols-5 items-center h-16 px-1 relative">
         {/* Tab 1 */}
         <button
           type="button"
@@ -22,8 +22,21 @@ export default function BottomNav({ activeTab, onChangeTab, onQuickAdd, overdueC
           }`}
         >
           <Wallet className="w-5 h-5" />
-          <span className="text-[11px] font-semibold">Sổ Chi Tiêu</span>
+          <span className="text-[10px] font-semibold">Chi Tiêu</span>
         </button>
+
+        {/* Voice Quick Add Button */}
+        <div className="flex items-center justify-center">
+          <button
+            type="button"
+            onClick={onVoiceAdd}
+            className="w-11 h-11 rounded-2xl bg-accent-50 dark:bg-accent-950/60 hover:bg-accent-100 dark:hover:bg-accent-900/60 active:scale-95 text-accent-600 dark:text-accent-400 border border-accent-200/70 dark:border-accent-800/60 flex items-center justify-center transition-all"
+            title="Nhập chi tiêu bằng giọng nói"
+            aria-label="Nhập chi tiêu bằng giọng nói"
+          >
+            <Mic className="w-5 h-5" />
+          </button>
+        </div>
 
         {/* Center Quick Add "+" Button */}
         <div className="flex items-center justify-center">
@@ -55,7 +68,7 @@ export default function BottomNav({ activeTab, onChangeTab, onQuickAdd, overdueC
               </span>
             )}
           </div>
-          <span className="text-[11px] font-semibold">Nhắc Việc</span>
+          <span className="text-[10px] font-semibold">Nhắc Việc</span>
         </button>
 
         {/* Tab 3 */}
@@ -69,7 +82,7 @@ export default function BottomNav({ activeTab, onChangeTab, onQuickAdd, overdueC
           }`}
         >
           <Settings className="w-5 h-5" />
-          <span className="text-[11px] font-semibold">Cài Đặt</span>
+          <span className="text-[10px] font-semibold">Cài Đặt</span>
         </button>
       </div>
     </nav>

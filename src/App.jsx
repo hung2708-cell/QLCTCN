@@ -41,6 +41,7 @@ function MainApp() {
 
   const [activeTab, setActiveTab] = useState('expenses');
   const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [autoStartVoice, setAutoStartVoice] = useState(false);
   const [editingTx, setEditingTx] = useState(null);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [weatherOpen, setWeatherOpen] = useState(false);
@@ -342,12 +343,15 @@ function MainApp() {
             <ExpensesTab
               transactions={transactions}
               monthlyBudget={profile?.monthlyBudget}
+              wallets={profile?.wallets}
               onEditTransaction={(tx) => {
                 setEditingTx(tx);
+                setAutoStartVoice(false);
                 setQuickAddOpen(true);
               }}
               onQuickAdd={() => {
                 setEditingTx(null);
+                setAutoStartVoice(false);
                 setQuickAddOpen(true);
               }}
             />
@@ -384,6 +388,12 @@ function MainApp() {
         onChangeTab={setActiveTab}
         onQuickAdd={() => {
           setEditingTx(null);
+          setAutoStartVoice(false);
+          setQuickAddOpen(true);
+        }}
+        onVoiceAdd={() => {
+          setEditingTx(null);
+          setAutoStartVoice(true);
           setQuickAddOpen(true);
         }}
         overdueCount={overdueCount}
@@ -393,8 +403,11 @@ function MainApp() {
       <QuickAddSheet
         isOpen={quickAddOpen}
         initialTransaction={editingTx}
+        wallets={profile?.wallets}
+        autoStartVoice={autoStartVoice}
         onClose={() => {
           setQuickAddOpen(false);
+          setAutoStartVoice(false);
           setEditingTx(null);
         }}
         onSave={async (data) => {

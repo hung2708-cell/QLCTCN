@@ -25,6 +25,11 @@ const DEFAULT_PROFILE = {
   lunarRemindBefore: false,
   lunarReminderTime: '07:30',
   weatherCity: '',
+  wallets: [
+    { id: 'cash', label: 'Tiền mặt' },
+    { id: 'bank', label: 'Ngân hàng' },
+    { id: 'ewallet', label: 'Ví điện tử' },
+  ],
 };
 
 export function useFirestoreData(user, onProfileLoaded) {

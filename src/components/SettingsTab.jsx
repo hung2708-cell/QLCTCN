@@ -20,6 +20,7 @@ import {
   MapPin,
 } from 'lucide-react';
 import { ACCENT_THEMES } from '../constants/themes';
+import { getWalletList } from '../constants/categories';
 import { useTheme } from '../contexts/ThemeContext';
 import { formatNumberDots, formatVND, parseDigits } from '../utils/format';
 import {
@@ -47,6 +48,9 @@ export default function SettingsTab({
     profile?.monthlyBudget ? formatNumberDots(profile.monthlyBudget) : '10.000.000'
   );
   const [cityInput, setCityInput] = useState(() => profile?.weatherCity || '');
+  const [newWalletName, setNewWalletName] = useState('');
+  const [editingWalletId, setEditingWalletId] = useState(null);
+  const [editingWalletName, setEditingWalletName] = useState('');
   const [pinModalOpen, setPinModalOpen] = useState(false);
   const [pinMode, setPinMode] = useState('setup'); // 'setup' | 'change'
   const [newPin, setNewPin] = useState('');
@@ -349,6 +353,104 @@ export default function SettingsTab({
             className="px-4 py-2.5 rounded-2xl bg-accent-600 hover:bg-accent-700 text-white text-xs font-bold shrink-0"
           >
             Lưu
+          </button>
+        </div>
+      </div>
+
+      {/* Multi-Wallet Management */}
+      <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 space-y-3">
+        <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
+          <Wallet className="w-4 h-4 text-accent-600" />
+          <span>Quản lý nguồn ví</span>
+        </div>
+
+        <div className="space-y-2">
+          {getWalletList(profile?.wallets).map((w) => {
+            const Icon = w.icon;
+            const isEditing = editingWalletId === w.id;
+            return (
+              <div
+                key={w.id}
+                className="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-slate-50 dark:bg-slate-800/60"
+              >
+                {isEditing ? (
+                  <div className="flex items-center gap-2 flex-1">
+                    <input
+                      type="text"
+                      value={editingWalletName}
+                      onChange={(e) => setEditingWalletName(e.target.value)}
+                      className="flex-1 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-accent-500 text-xs font-semibold focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (!editingWalletName.trim()) return;
+                        const updated = getWalletList(profile?.wallets).map((item) =>
+                          item.id === w.id
+                            ? { id: item.id, label: editingWalletName.trim() }
+                            : { id: item.id, label: item.label }
+                        );
+                        await onUpdateProfile({ wallets: updated });
+                        setEditingWalletId(null);
+                        showToast('Đã cập nhật tên ví.');
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-accent-600 text-white text-xs font-bold"
+                    >
+                      Lưu
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Icon className="w-4 h-4 text-accent-600 shrink-0" />
+                      <span className="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
+                        {w.label}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingWalletId(w.id);
+                        setEditingWalletName(w.label);
+                      }}
+                      className="text-xs font-semibold text-accent-600 dark:text-accent-400 hover:underline shrink-0"
+                    >
+                      Đổi tên
+                    </button>
+                  </>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="flex items-center gap-2 pt-1">
+          <input
+            type="text"
+            value={newWalletName}
+            onChange={(e) => setNewWalletName(e.target.value)}
+            placeholder="Thêm ví mới (VD: Vietcombank, MoMo...)"
+            className="flex-1 px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-accent-500"
+          />
+          <button
+            type="button"
+            onClick={async () => {
+              if (!newWalletName.trim()) return;
+              const current = getWalletList(profile?.wallets).map((w) => ({
+                id: w.id,
+                label: w.label,
+              }));
+              const newItem = {
+                id: `wallet_${Date.now()}`,
+                label: newWalletName.trim(),
+              };
+              await onUpdateProfile({ wallets: [...current, newItem] });
+              setNewWalletName('');
+              showToast(`Đã thêm ví "${newItem.label}"`);
+            }}
+            className="px-4 py-2.5 rounded-2xl bg-accent-600 hover:bg-accent-700 text-white text-xs font-bold shrink-0"
+          >
+            + Thêm
           </button>
         </div>
       </div>

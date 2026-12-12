@@ -12,11 +12,34 @@ import {
   Smartphone,
 } from 'lucide-react';
 
+export const DEFAULT_WALLETS = [
+  { id: 'cash', label: 'Tiền mặt' },
+  { id: 'bank', label: 'Ngân hàng' },
+  { id: 'ewallet', label: 'Ví điện tử' },
+];
+
 export const WALLETS = [
   { id: 'cash', label: 'Tiền mặt', icon: Banknote },
   { id: 'bank', label: 'Ngân hàng', icon: Landmark },
   { id: 'ewallet', label: 'Ví điện tử', icon: Smartphone },
 ];
+
+export const getWalletIcon = (id) => {
+  if (id === 'bank') return Landmark;
+  if (id === 'ewallet') return Smartphone;
+  return Banknote;
+};
+
+export const getWalletList = (profileWallets) => {
+  const base =
+    Array.isArray(profileWallets) && profileWallets.length > 0
+      ? profileWallets
+      : DEFAULT_WALLETS;
+  return base.map((w) => ({
+    ...w,
+    icon: getWalletIcon(w.id),
+  }));
+};
 
 export const CATEGORIES = [
   {
@@ -88,5 +111,7 @@ export const CATEGORIES = [
 export const getCategoryById = (id) =>
   CATEGORIES.find((c) => c.id === id) || CATEGORIES[0];
 
-export const getWalletById = (id) =>
-  WALLETS.find((w) => w.id === id) || WALLETS[0];
+export const getWalletById = (id, profileWallets) => {
+  const list = getWalletList(profileWallets);
+  return list.find((w) => w.id === id) || list[0];
+};
