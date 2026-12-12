@@ -17,6 +17,7 @@ import UndoToast from './components/UndoToast';
 import AppLogo from './components/AppLogo';
 import WalletModal from './components/WalletModal';
 import CategoryModal from './components/CategoryModal';
+import DeleteAuthModal from './components/DeleteAuthModal';
 import { formatVND } from './utils/format';
 import { sendLocalNotification } from './utils/notifications';
 import {
@@ -65,6 +66,7 @@ function MainApp() {
   const [editingWallet, setEditingWallet] = useState(null);
   const [categoryModalOpen, setCategoryModalOpen] = useState(false);
   const [categoryModalType, setCategoryModalType] = useState('expense');
+  const [pendingDelete, setPendingDelete] = useState(null);
 
   // App Lock State
   const [isLocked, setIsLocked] = useState(false);
@@ -244,6 +246,44 @@ function MainApp() {
     }
   };
 
+  const requestDeleteTransaction = (tx, afterConfirm) => {
+    if (!tx?.id) return;
+    setPendingDelete({
+      title: 'Xác thực xóa giao dịch',
+      description: `Bạn sắp xóa giao dịch ${formatVND(tx.amount)}${
+        tx.note ? ` (${tx.note})` : ''
+      }.`,
+      onConfirm: async () => {
+        await handleDeleteTransactionWithUndo(tx);
+        afterConfirm?.();
+      },
+    });
+  };
+
+  const requestDeleteTask = (task, afterConfirm) => {
+    if (!task?.id) return;
+    setPendingDelete({
+      title: 'Xác thực xóa nhắc việc',
+      description: `Bạn sắp xóa công việc "${task.title}".`,
+      onConfirm: async () => {
+        await handleDeleteTaskWithUndo(task);
+        afterConfirm?.();
+      },
+    });
+  };
+
+  const requestDeleteWallet = (wallet, afterConfirm) => {
+    if (!wallet?.id) return;
+    setPendingDelete({
+      title: 'Xác thực xóa ví tiền',
+      description: `Bạn sắp xóa ví "${wallet.label}". Các giao dịch cũ vẫn được giữ lại.`,
+      onConfirm: async () => {
+        await deleteWallet(wallet.id);
+        afterConfirm?.();
+      },
+    });
+  };
+
   if (loading) {
     return (
       <div className="h-[100dvh] w-full flex flex-col items-center justify-center bg-slate-50 dark:bg-slate-950 text-slate-500">
@@ -401,7 +441,7 @@ function MainApp() {
                 setAutoStartVoice(false);
                 setQuickAddOpen(true);
               }}
-              onDeleteTransaction={handleDeleteTransactionWithUndo}
+              onDeleteTransaction={requestDeleteTransaction}
               onOpenWalletModal={(w) => {
                 setEditingWallet(w);
                 setWalletModalOpen(true);
@@ -420,7 +460,7 @@ function MainApp() {
               profile={profile}
               onAddTask={addTask}
               onUpdateTask={updateTask}
-              onDeleteTask={handleDeleteTaskWithUndo}
+              onDeleteTask={requestDeleteTask}
             />
           )}
 
@@ -489,7 +529,7 @@ function MainApp() {
             await addTransaction(data);
           }
         }}
-        onDelete={handleDeleteTransactionWithUndo}
+        onDelete={requestDeleteTransaction}
       />
 
       {/* Wallet Create / Edit Modal */}
@@ -502,7 +542,7 @@ function MainApp() {
           setEditingWallet(null);
         }}
         onSave={saveWallet}
-        onDelete={deleteWallet}
+        onDelete={requestDeleteWallet}
       />
 
       {/* Custom Category Create Modal */}
@@ -511,6 +551,16 @@ function MainApp() {
         defaultType={categoryModalType}
         onClose={() => setCategoryModalOpen(false)}
         onSave={saveCustomCategory}
+      />
+
+      {/* Security Authentication Modal before any Delete */}
+      <DeleteAuthModal
+        isOpen={Boolean(pendingDelete)}
+        title={pendingDelete?.title}
+        description={pendingDelete?.description}
+        profile={profile}
+        onConfirm={pendingDelete?.onConfirm}
+        onClose={() => setPendingDelete(null)}
       />
 
       {/* 5-second Undo Toast */}

@@ -24,12 +24,15 @@ import {
 import { ACCENT_THEMES } from '../constants/themes';
 import { getWalletList } from '../constants/categories';
 import { useTheme } from '../contexts/ThemeContext';
+import { useAuth, mapAuthError } from '../contexts/AuthContext';
 import { formatNumberDots, formatVND, parseDigits } from '../utils/format';
 import {
   hashPin,
   registerBiometricCredential,
   removeBiometricCredential,
   isWebAuthnSupported,
+  hasStoredBiometric,
+  verifyBiometricCredential,
 } from '../utils/biometrics';
 import { exportBackupJSON, exportTransactionsCSV } from '../utils/exportImport';
 
@@ -47,6 +50,7 @@ export default function SettingsTab({
   onLogout,
 }) {
   const { mode, setMode, accent, setAccent } = useTheme();
+  const { hasPasswordProvider, reauthenticateUser } = useAuth();
   const fileInputRef = useRef(null);
 
   const [budgetInput, setBudgetInput] = useState(() =>
@@ -58,7 +62,8 @@ export default function SettingsTab({
   const [editingWalletName, setEditingWalletName] = useState('');
 
   const [clearModalOpen, setClearModalOpen] = useState(false);
-  const [clearConfirmInput, setClearConfirmInput] = useState('');
+  const [clearConfirmText, setClearConfirmText] = useState('');
+  const [clearAuthInput, setClearAuthInput] = useState('');
   const [clearError, setClearError] = useState('');
   const [clearing, setClearing] = useState(false);
   const [pinModalOpen, setPinModalOpen] = useState(false);
@@ -562,35 +567,35 @@ export default function SettingsTab({
       {/* Export & Backup */}
       <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 space-y-2.5">
         <p className="text-sm font-bold text-slate-900 dark:text-white mb-1">
-          Báo cáo & Sao lưu dữ liệu
+          Báo cáo & Sao lưu an toàn
         </p>
 
         <button
           type="button"
           onClick={() => {
-            exportTransactionsCSV(transactions);
-            showToast('Đã xuất báo cáo Excel/CSV.');
+            exportBackupJSON({ profile, transactions, tasks });
+            showToast('Đã tải xuống file sao lưu JSON dự phòng.');
           }}
-          className="w-full py-3 px-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/50 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center justify-between"
+          className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-accent-600 to-accent-700 hover:from-accent-700 hover:to-accent-800 active:scale-[0.99] text-white text-xs font-bold flex items-center justify-between shadow-md shadow-accent-600/25 transition-all"
         >
           <span className="flex items-center gap-2">
-            <FileSpreadsheet className="w-4 h-4" />
-            <span>Xuất báo cáo ra file Excel / CSV</span>
+            <Download className="w-4 h-4" />
+            <span>Sao lưu dữ liệu ra file JSON</span>
           </span>
-          <Download className="w-4 h-4" />
+          <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/20">Khuyên dùng</span>
         </button>
 
         <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
             onClick={() => {
-              exportBackupJSON({ profile, transactions, tasks });
-              showToast('Đã tải xuống file sao lưu JSON.');
+              exportTransactionsCSV(transactions);
+              showToast('Đã xuất báo cáo Excel/CSV.');
             }}
-            className="py-3 px-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center justify-center gap-1.5"
+            className="py-3 px-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/50 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center justify-center gap-1.5"
           >
-            <Download className="w-4 h-4 text-accent-600" />
-            <span>Sao lưu JSON</span>
+            <FileSpreadsheet className="w-4 h-4" />
+            <span>Xuất Excel/CSV</span>
           </button>
 
           <button
@@ -611,38 +616,39 @@ export default function SettingsTab({
         </div>
       </div>
 
-      {/* Danger Zone: Clear Trial Data */}
+      {/* Logout */}
+      <button
+        type="button"
+        onClick={onLogout}
+        className="w-full py-3.5 rounded-2xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 text-sm font-bold flex items-center justify-center gap-2 active:scale-[0.99] transition-all"
+      >
+        <LogOut className="w-4 h-4" />
+        <span>Đăng xuất</span>
+      </button>
+
+      {/* Danger Zone: Reset / Clear All Book Data */}
       <div className="rounded-3xl bg-red-50/60 dark:bg-red-950/20 border border-red-200/80 dark:border-red-900/50 p-4 space-y-2.5">
         <div className="flex items-center gap-2 text-sm font-bold text-red-600 dark:text-red-400">
           <AlertTriangle className="w-4 h-4" />
-          <span>Dọn dẹp dữ liệu</span>
+          <span>Vùng nguy hiểm</span>
         </div>
         <p className="text-[11px] text-slate-600 dark:text-slate-400">
-          Xóa toàn bộ giao dịch thu/chi và nhắc việc nháp để bắt đầu ghi chép lại từ đầu.
+          Xóa toàn bộ giao dịch thu/chi và nhắc việc trên đám mây. Nên tải file sao lưu JSON trước khi thực hiện.
         </p>
         <button
           type="button"
           onClick={() => {
-            setClearConfirmInput('');
+            setClearConfirmText('');
+            setClearAuthInput('');
             setClearError('');
             setClearModalOpen(true);
           }}
           className="w-full py-3 rounded-2xl bg-red-600 hover:bg-red-700 active:scale-[0.99] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-md shadow-red-600/20 transition-all"
         >
           <Trash2 className="w-4 h-4" />
-          <span>Xóa sạch dữ liệu dùng thử</span>
+          <span>Đặt lại / Xóa toàn bộ dữ liệu sổ sách</span>
         </button>
       </div>
-
-      {/* Logout */}
-      <button
-        type="button"
-        onClick={onLogout}
-        className="w-full py-3.5 rounded-2xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 text-red-600 dark:text-red-400 text-sm font-bold flex items-center justify-center gap-2 active:scale-[0.99] transition-all"
-      >
-        <LogOut className="w-4 h-4" />
-        <span>Đăng xuất</span>
-      </button>
 
       {/* Clear All Data Confirmation Modal */}
       {clearModalOpen && (
@@ -664,30 +670,46 @@ export default function SettingsTab({
 
             {(() => {
               const localPin = localStorage.getItem(`qlct_pin_hash_${user?.uid}`);
-              const hasPin = Boolean(profile?.pinHash || localPin);
+              const targetPin = profile?.pinHash || localPin;
+              const hasPin = Boolean(targetPin);
+              const canBio = Boolean(
+                profile?.biometricEnabled && user?.uid && hasStoredBiometric(user.uid)
+              );
+
+              const runClear = async () => {
+                await onClearAllData?.();
+                setClearModalOpen(false);
+                showToast('Đã xóa toàn bộ dữ liệu sổ sách.');
+              };
+
               return (
                 <form
                   onSubmit={async (e) => {
                     e.preventDefault();
                     setClearError('');
-                    if (hasPin) {
-                      const hashed = await hashPin(clearConfirmInput);
-                      if (hashed !== (profile?.pinHash || localPin)) {
-                        setClearError('Mã PIN 4 số không chính xác.');
-                        return;
-                      }
-                    } else if (clearConfirmInput.trim().toUpperCase() !== 'XOA') {
-                      setClearError('Vui lòng nhập chính xác chữ XOA để xác nhận.');
+
+                    if (clearConfirmText.trim().toUpperCase() !== 'XOA DU LIEU') {
+                      setClearError('Vui lòng gõ chính xác chữ "XOA DU LIEU" để xác nhận.');
                       return;
                     }
 
                     setClearing(true);
                     try {
-                      await onClearAllData?.();
-                      setClearModalOpen(false);
-                      showToast('Đã xóa sạch toàn bộ dữ liệu giao dịch & nhắc việc.');
+                      if (hasPasswordProvider) {
+                        await reauthenticateUser(clearAuthInput);
+                      } else if (hasPin) {
+                        const hashed = await hashPin(clearAuthInput);
+                        if (hashed !== targetPin) {
+                          setClearError('Mã PIN 4 số không chính xác.');
+                          setClearing(false);
+                          return;
+                        }
+                      } else {
+                        await reauthenticateUser();
+                      }
+                      await runClear();
                     } catch (err) {
-                      setClearError(err.message || 'Không thể xóa dữ liệu.');
+                      setClearError(mapAuthError(err));
                     } finally {
                       setClearing(false);
                     }
@@ -697,26 +719,83 @@ export default function SettingsTab({
                   <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                     Hành động này sẽ xóa vĩnh viễn{' '}
                     <strong>{transactions.length} giao dịch</strong> và{' '}
-                    <strong>{tasks.length} nhắc việc</strong> trên đám mây (không thể hoàn tác).
+                    <strong>{tasks.length} nhắc việc</strong> trên Firebase (không thể hoàn tác).
                   </p>
 
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                      {hasPin
-                        ? 'Nhập mã PIN 4 số để xác nhận'
-                        : 'Nhập chữ XOA để xác nhận'}
+                      1. Gõ chính xác chữ <span className="text-red-500">XOA DU LIEU</span>
                     </label>
                     <input
-                      type={hasPin ? 'password' : 'text'}
-                      inputMode={hasPin ? 'numeric' : 'text'}
-                      maxLength={hasPin ? 4 : 10}
+                      type="text"
                       required
-                      value={clearConfirmInput}
-                      onChange={(e) => setClearConfirmInput(e.target.value)}
-                      placeholder={hasPin ? '••••' : 'XOA'}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-center text-base font-bold tracking-widest focus:outline-none focus:ring-2 focus:ring-red-500"
+                      value={clearConfirmText}
+                      onChange={(e) => setClearConfirmText(e.target.value)}
+                      placeholder="XOA DU LIEU"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-center text-sm font-bold tracking-wider focus:outline-none focus:ring-2 focus:ring-red-500"
                     />
                   </div>
+
+                  {hasPasswordProvider ? (
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                        2. Nhập mật khẩu tài khoản Firebase
+                      </label>
+                      <input
+                        type="password"
+                        required
+                        value={clearAuthInput}
+                        onChange={(e) => setClearAuthInput(e.target.value)}
+                        placeholder="Mật khẩu đăng nhập"
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
+                      />
+                    </div>
+                  ) : hasPin ? (
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                        2. Nhập mã PIN 4 số bảo mật
+                      </label>
+                      <input
+                        type="password"
+                        inputMode="numeric"
+                        maxLength={4}
+                        required
+                        value={clearAuthInput}
+                        onChange={(e) =>
+                          setClearAuthInput(e.target.value.replace(/\D/g, '').slice(0, 4))
+                        }
+                        placeholder="••••"
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-center text-lg font-bold tracking-[0.5em] focus:outline-none focus:ring-2 focus:ring-red-500"
+                      />
+                    </div>
+                  ) : null}
+
+                  {canBio && (
+                    <button
+                      type="button"
+                      disabled={clearing}
+                      onClick={async () => {
+                        setClearError('');
+                        if (clearConfirmText.trim().toUpperCase() !== 'XOA DU LIEU') {
+                          setClearError('Hãy gõ "XOA DU LIEU" ở bước 1 trước khi quét sinh trắc học.');
+                          return;
+                        }
+                        setClearing(true);
+                        try {
+                          const ok = await verifyBiometricCredential(user.uid);
+                          if (ok) await runClear();
+                        } catch {
+                          setClearError('Xác thực sinh trắc học không thành công.');
+                        } finally {
+                          setClearing(false);
+                        }
+                      }}
+                      className="w-full py-2.5 rounded-2xl bg-accent-600 hover:bg-accent-700 text-white text-xs font-bold flex items-center justify-center gap-2"
+                    >
+                      <Fingerprint className="w-4 h-4" />
+                      <span>Xác thực Vân tay / Khuôn mặt & Xóa</span>
+                    </button>
+                  )}
 
                   {clearError && (
                     <p className="text-xs text-red-500 font-semibold">{clearError}</p>
@@ -735,7 +814,7 @@ export default function SettingsTab({
                       disabled={clearing}
                       className="flex-1 py-2.5 rounded-2xl bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-xs font-bold"
                     >
-                      {clearing ? 'Đang xóa...' : 'Xóa vĩnh viễn'}
+                      {clearing ? 'Đang xác thực...' : 'Xác nhận Xóa'}
                     </button>
                   </div>
                 </form>

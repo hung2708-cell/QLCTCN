@@ -193,15 +193,9 @@ export default function QuickAddSheet({
     }
   };
 
-  const handleDelete = async () => {
+  const handleDelete = () => {
     if (!initialTransaction?.id || !onDelete) return;
-    setSaving(true);
-    try {
-      await onDelete(initialTransaction);
-      onClose();
-    } finally {
-      setSaving(false);
-    }
+    onDelete(initialTransaction, () => onClose());
   };
 
   const keypadKeys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '000', '0', 'del'];

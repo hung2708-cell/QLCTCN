@@ -13,7 +13,6 @@ import {
   Plus,
   EyeOff,
 } from 'lucide-react';
-import SwipeToDeleteItem from './SwipeToDeleteItem';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 import {
   getAllCategories,
@@ -532,72 +531,70 @@ export default function ExpensesTab({
               const Icon = isTransfer ? ArrowRightLeft : cat.icon;
 
               return (
-                <SwipeToDeleteItem
+                <div
                   key={tx.id}
-                  onDelete={() => onDeleteTransaction?.(tx)}
+                  className="w-full rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 p-3.5 flex items-center gap-3 hover:border-accent-300 dark:hover:border-accent-700 transition-all"
                 >
-                  <div className="w-full rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 p-3.5 flex items-center gap-3 hover:border-accent-300 dark:hover:border-accent-700 transition-all">
-                    <button
-                      type="button"
-                      onClick={() => onEditTransaction(tx)}
-                      className="flex items-center gap-3 flex-1 min-w-0 text-left active:scale-[0.99] transition-transform"
+                  <button
+                    type="button"
+                    onClick={() => onEditTransaction(tx)}
+                    className="flex items-center gap-3 flex-1 min-w-0 text-left active:scale-[0.99] transition-transform"
+                  >
+                    <div
+                      className={`w-11 h-11 rounded-full flex items-center justify-center shrink-0 ${
+                        isTransfer
+                          ? 'bg-sky-100 text-sky-600 dark:bg-sky-950/60 dark:text-sky-400'
+                          : cat.bgClass
+                      }`}
                     >
-                      <div
-                        className={`w-11 h-11 rounded-full flex items-center justify-center shrink-0 ${
-                          isTransfer
-                            ? 'bg-sky-100 text-sky-600 dark:bg-sky-950/60 dark:text-sky-400'
-                            : cat.bgClass
-                        }`}
-                      >
-                        <Icon className="w-5 h-5" />
+                      <Icon className="w-5 h-5" />
+                    </div>
+
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                          {tx.note || (isTransfer ? 'Chuyển tiền nội bộ' : cat.label)}
+                        </p>
+                        <span
+                          className={`text-sm font-extrabold shrink-0 ${
+                            isTransfer
+                              ? 'text-sky-600 dark:text-sky-400'
+                              : isIncome
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : 'text-red-600 dark:text-red-400'
+                          }`}
+                        >
+                          {isTransfer ? '' : isIncome ? '+' : '-'}
+                          {formatVND(tx.amount)}
+                        </span>
                       </div>
 
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                            {tx.note || (isTransfer ? 'Chuyển tiền nội bộ' : cat.label)}
-                          </p>
-                          <span
-                            className={`text-sm font-extrabold shrink-0 ${
-                              isTransfer
-                                ? 'text-sky-600 dark:text-sky-400'
-                                : isIncome
-                                ? 'text-emerald-600 dark:text-emerald-400'
-                                : 'text-red-600 dark:text-red-400'
-                            }`}
-                          >
-                            {isTransfer ? '' : isIncome ? '+' : '-'}
-                            {formatVND(tx.amount)}
-                          </span>
-                        </div>
-
-                        <div className="flex items-center justify-between gap-2 mt-1 text-[11px] text-slate-400">
-                          <span className="truncate">
-                            {isTransfer
-                              ? `${fromWallet.label} → ${destWallet?.label || ''}`
-                              : `${cat.label} • ${fromWallet.label}`}
-                          </span>
-                          <span className="shrink-0">
-                            {formatDateTimeVN(tx.date)} • {formatLunarShort(tx.date)}
-                          </span>
-                        </div>
+                      <div className="flex items-center justify-between gap-2 mt-1 text-[11px] text-slate-400">
+                        <span className="truncate">
+                          {isTransfer
+                            ? `${fromWallet.label} → ${destWallet?.label || ''}`
+                            : `${cat.label} • ${fromWallet.label}`}
+                        </span>
+                        <span className="shrink-0">
+                          {formatDateTimeVN(tx.date)} • {formatLunarShort(tx.date)}
+                        </span>
                       </div>
-                    </button>
+                    </div>
+                  </button>
 
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onDeleteTransaction?.(tx);
-                      }}
-                      className="p-2 rounded-xl text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors shrink-0"
-                      title="Xóa nhanh"
-                      aria-label="Xóa giao dịch"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </SwipeToDeleteItem>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onDeleteTransaction?.(tx);
+                    }}
+                    className="p-2 rounded-xl text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors shrink-0"
+                    title="Xóa (cần xác thực)"
+                    aria-label="Xóa giao dịch"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
               );
             })}
           </div>

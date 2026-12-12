@@ -7,6 +7,9 @@ import {
   signInWithPopup,
   sendPasswordResetEmail,
   signOut,
+  EmailAuthProvider,
+  reauthenticateWithCredential,
+  reauthenticateWithPopup,
 } from 'firebase/auth';
 import { auth, googleProvider } from '../firebase';
 
@@ -71,15 +74,35 @@ export function AuthProvider({ children }) {
 
   const logout = () => signOut(auth);
 
+  const hasPasswordProvider = Boolean(
+    auth.currentUser?.providerData?.some((p) => p.providerId === 'password')
+  );
+
+  const reauthenticateUser = async (password) => {
+    const current = auth.currentUser;
+    if (!current) throw new Error('Chưa đăng nhập.');
+    const usesPassword = current.providerData?.some((p) => p.providerId === 'password');
+    if (usesPassword) {
+      if (!password) throw new Error('Vui lòng nhập mật khẩu tài khoản.');
+      const cred = EmailAuthProvider.credential(current.email, password);
+      await reauthenticateWithCredential(current, cred);
+      return true;
+    }
+    await reauthenticateWithPopup(current, googleProvider);
+    return true;
+  };
+
   return (
     <AuthContext.Provider
       value={{
         user,
         loading,
+        hasPasswordProvider,
         loginWithEmail,
         registerWithEmail,
         loginWithGoogle,
         resetPassword,
+        reauthenticateUser,
         logout,
       }}
     >

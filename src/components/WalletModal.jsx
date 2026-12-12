@@ -190,9 +190,8 @@ export default function WalletModal({
               <button
                 type="button"
                 disabled={saving}
-                onClick={async () => {
-                  await onDelete?.(initialWallet.id);
-                  onClose();
+                onClick={() => {
+                  onDelete?.(initialWallet, () => onClose());
                 }}
                 className="px-4 py-3 rounded-2xl bg-red-500 hover:bg-red-600 text-white text-xs font-bold flex items-center gap-1.5 shrink-0"
               >
