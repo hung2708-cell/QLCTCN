@@ -1,0 +1,8 @@
+{
+  "appId": "com.qlctcn.app",
+  "appName": "Sổ Chi Tiêu & Nhắc Việc",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  }
+}
